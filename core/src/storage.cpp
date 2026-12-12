@@ -1,12 +1,14 @@
 #include "db.hpp"
 namespace cliptiq {
-struct Store::Impl {sqlite3* db;Limits limits;~Impl(){sqlite3_close_v2(db);}};
+struct Store::Impl {sqlite3* db;Limits limits;std::shared_ptr<const Bytes> snippet_key;~Impl(){sqlite3_close_v2(db);}};
 Store::Store(sqlite3* db, Limits limits):impl_(new Impl{db,limits}){}
 Store::~Store()=default;
 Store::Store(Store&&) noexcept=default;
 Store& Store::operator=(Store&&) noexcept=default;
 sqlite3* Store::connection() const{return impl_->db;}
 const Limits& Store::limits() const{return impl_->limits;}
+std::shared_ptr<const Bytes> Store::snippet_key() const{return impl_->snippet_key;}
+void Store::set_snippet_key(std::shared_ptr<const Bytes> key){impl_->snippet_key=std::move(key);}
 Result<Store> open_store(const std::string& path,Limits limits){return detail::guarded<Store>([&]()->Result<Store>{
  if(path.empty()||path.find('\0')!=std::string::npos)detail::invalid("invalid database path");
  if(!limits.representation_bytes||limits.representation_bytes>32ull*1024*1024||!limits.entry_bytes||limits.entry_bytes>64ull*1024*1024||!limits.history_bytes||limits.history_bytes>256ull*1024*1024||!limits.max_representations||limits.max_representations>4096)detail::invalid("limits exceed hard ceilings or are zero");
@@ -20,7 +22,11 @@ Result<Store> open_store(const std::string& path,Limits limits){return detail::g
  std::int64_t v,aid;
  {detail::Statement version(raw,"PRAGMA user_version");version.row();v=version.number(0);
  detail::Statement app(raw,"PRAGMA application_id");app.row();aid=app.number(0);}
- if(v!=0&&v!=1&&v!=2&&v!=3)return Error{ErrorCode::Unsupported,"unsupported database schema version"};
+#ifdef CLIPTIQ_SNIPPET_VAULT
+ if(v<0||v>4)return Error{ErrorCode::Unsupported,"unsupported database schema version"};
+#else
+ if(v<0||v>3)return Error{ErrorCode::Unsupported,"unsupported database schema version"};
+#endif
  if(v!=0&&aid!=0x43544951)return Error{ErrorCode::Corrupt,"database application identity mismatch"};
  if(v==0){
   {detail::Statement tables(raw,"SELECT count(*) FROM sqlite_schema WHERE name NOT LIKE 'sqlite_%'");tables.row();
@@ -58,6 +64,10 @@ PRAGMA user_version=3;
 )SQL");migration.commit();}
  detail::Statement integrity(raw,"PRAGMA quick_check");if(!integrity.row()||integrity.text(0)!="ok")return Error{ErrorCode::Corrupt,"database integrity check failed"};
  detail::Statement state(raw,"SELECT data_revision,cleanup_interval,cleanup_last FROM store_state WHERE id=1");if(!state.row())return Error{ErrorCode::Corrupt,"missing store state"};
+ if(v==4){
+  detail::Statement vault(raw,"SELECT 1 FROM snippet_vault WHERE id=1 AND length(credential_id)=64 AND typeof(envelope)='blob' AND typeof(verifier)='blob' AND cleanup_pending IN (0,1)");
+  if(!vault.row())return Error{ErrorCode::Corrupt,"invalid snippet vault metadata"};
+ }
  sqlite3_db_config(raw,SQLITE_DBCONFIG_DEFENSIVE,1,nullptr);
  detail::invalidate_companion(raw);
  Store result(raw,limits);owner.release();return result;

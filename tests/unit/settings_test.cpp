@@ -70,17 +70,19 @@ int main() {
               *default_settings(CapturePlatform::MacOS).hotkeys.at("main")) ==
           "Shift+Super+V");
   });
-  test("tray_style_retired_without_hiding_existing_profiles", [] {
+  test("retired_tray_and_sound_styles_allow_existing_profiles", [] {
     auto store=take(open_store(":memory:"));auto settings=default_settings(CapturePlatform::Windows);
     CHECK(!settings.values.count("tray"));
     CHECK(save_settings(store,settings));
-    CHECK(sqlite3_exec(store.connection(),"INSERT INTO settings VALUES('t09.tray','2')",nullptr,nullptr,nullptr)==SQLITE_OK);
+    CHECK(sqlite3_exec(store.connection(),"INSERT INTO settings VALUES('t09.tray','2'),('t09.sound_copy_style','1'),('t09.sound_paste_style','2')",nullptr,nullptr,nullptr)==SQLITE_OK);
     auto loaded=take(load_settings(store,CapturePlatform::Windows));
     CHECK(!loaded.values.count("tray"));
+    CHECK(!loaded.values.count("sound_copy_style"));
+    CHECK(!loaded.values.count("sound_paste_style"));
     for(auto& field:settings_fields(loaded,{}))CHECK(field.key!="tray");
     CHECK(save_settings(store,loaded));
     sqlite3_stmt* query=nullptr;
-    CHECK(sqlite3_prepare_v2(store.connection(),"SELECT 1 FROM settings WHERE key='t09.tray'",-1,&query,nullptr)==SQLITE_OK);
+    CHECK(sqlite3_prepare_v2(store.connection(),"SELECT 1 FROM settings WHERE key IN ('t09.tray','t09.sound_copy_style','t09.sound_paste_style')",-1,&query,nullptr)==SQLITE_OK);
     CHECK(sqlite3_step(query)==SQLITE_DONE);sqlite3_finalize(query);
   });
   test("shortcut_labels_hide_internal_folder_ids", [] {

@@ -16,6 +16,9 @@ public:
     // Internal connection; callers must serialize access to each Store.
     sqlite3* connection() const;
     const Limits& limits() const;
+    // Shared only with workers opening this same database.
+    std::shared_ptr<const Bytes> snippet_key() const;
+    void set_snippet_key(std::shared_ptr<const Bytes>);
 };
 Result<Store> open_store(const std::string& path, Limits limits = {});
 Result<std::uint64_t> data_revision(Store&);

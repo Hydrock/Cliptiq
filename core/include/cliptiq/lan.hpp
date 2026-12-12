@@ -6,7 +6,7 @@ namespace cliptiq::lan {
 constexpr std::size_t max_event_bytes=8*1024*1024;
 enum class ReceiveMode { ClipboardAndHistory, HistoryOnly };
 struct Peer { std::string id,name,host,remote_device_id,secret_ref,auth_id; std::uint16_t port=49731; bool enabled=true,send=true,receive=true; };
-struct Config { std::string device_id,device_name,bind_address="127.0.0.1"; std::uint16_t port=49731; bool paused=false,text=true,urls=true,images=true; ReceiveMode receive_mode=ReceiveMode::ClipboardAndHistory; std::uint64_t revision=0; std::vector<Peer> peers; };
+struct Config { std::string device_id,device_name,bind_address="127.0.0.1"; std::uint16_t port=49731; bool paused=false,text=true,urls=true,images=true; ReceiveMode receive_mode=ReceiveMode::ClipboardAndHistory; std::uint64_t revision=0; std::vector<Peer> peers; bool snippets=false; };
 Result<Config> load_config(Store&);
 Result<void> save_config(Store&,const Config&);
 Result<void> validate_config(const Config&);

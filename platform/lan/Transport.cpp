@@ -85,6 +85,9 @@ struct Transport::Impl {
     unsigned type = 0;
     Bytes body;
     std::string checkpoint;
+    bool peer_receives_snippets = false;
+    std::int64_t snippet_cursor = 0;
+    Clock::time_point snippet_poll{};
     struct Out {
       std::array<unsigned char, 5> h{};
       std::shared_ptr<const Bytes> body;
@@ -301,6 +304,10 @@ struct Transport::Impl {
       c.handshake = true;
       auto b = std::make_shared<Bytes>(config.device_id.begin(),
                                        config.device_id.end());
+      // The legacy implementation ignores an empty ACK before HELLO.
+      // Advertise only to peers this device allows to send snippets.
+      if (callbacks.received_snippet && c.peer && c.peer->receive)
+        c.queue(3, nullptr);
       c.queue(1, b);
     }
     if (!c.out.empty()) {
@@ -351,7 +358,10 @@ struct Transport::Impl {
         if ((c.type == 1 && (c.hello || c.need > 128 || !c.need)) ||
             (c.type == 2 &&
              (!c.hello || !c.peer->receive || !c.need || c.need > cap)) ||
-            (c.type == 3 && c.need != 0) || c.type < 1 || c.type > 3) {
+            (c.type == 3 && c.need != 0) ||
+            (c.type == 4 && (!c.hello || !callbacks.received_snippet ||
+                             !c.peer->receive || !c.need || c.need > max_snippet_sync_frame)) ||
+            c.type < 1 || c.type > 4) {
           c.dead = true;
           return;
         }
@@ -435,6 +445,13 @@ struct Transport::Impl {
           return;
         }
         c.queue(3, nullptr);
+      } else if (c.type == 4) {
+        if (!callbacks.received_snippet(c.peer->id,c.body)) {
+          c.dead = true;
+          return;
+        }
+      } else if (c.type == 3 && !c.hello) {
+        c.peer_receives_snippets = true;
       } else if (c.type == 3 && !c.unacknowledged.empty()) {
         auto budget = c.unacknowledged.front().budget;
         auto &outstanding = peer_state(c.peer).outstanding;
@@ -577,6 +594,16 @@ struct Transport::Impl {
         for (auto &c : connections) {
           if (!c->dead)
             process(*c);
+          if (!c->dead && c->hello && c->peer_receives_snippets && c->peer->send &&
+              c->out.empty() && callbacks.next_snippet && Clock::now() >= c->snippet_poll) {
+            auto frame = callbacks.next_snippet(c->peer->id,c->snippet_cursor);
+            if (frame) {
+              c->snippet_cursor = frame->cursor;
+              c->queue(4,std::make_shared<const Bytes>(std::move(frame->bytes)));
+            } else {
+              c->snippet_poll = Clock::now() + std::chrono::seconds(1);
+            }
+          }
           if (!c->hello && Clock::now() - c->born > std::chrono::seconds(5))
             c->dead = true;
           if (c->hello && ((c->head && Clock::now() - c->lastRead >

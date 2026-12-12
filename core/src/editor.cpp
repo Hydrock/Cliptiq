@@ -66,10 +66,12 @@ struct SnippetEditorSession::State {
       if(desired_content) next_doc->content=*desired_content;
     } else if(next_folder && desired_title) next_folder->title=*desired_title;
     auto w=worker;
-    pending=std::async(std::launch::async,[w,next_doc=std::move(next_doc),next_folder=std::move(next_folder)]() mutable {
+    auto key=store.snippet_key();
+    pending=std::async(std::launch::async,[w,key=std::move(key),next_doc=std::move(next_doc),next_folder=std::move(next_folder)]() mutable {
       return detail::guarded<Saved>([&]() -> Result<Saved> {
         if(w->path.empty()) return Error{ErrorCode::Unsupported,"Background editing requires a file-backed store"};
         if(!w->db) w->db.emplace(need(open_store(w->path,w->limits)));
+        w->db->set_snippet_key(key);
         Saved result;
         if(next_doc) result.doc=need(save_snippet_committed(*w->db,*next_doc));
         else if(next_folder) result.folder=need(save_folder_committed(*w->db,*next_folder));

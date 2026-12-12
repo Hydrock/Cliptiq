@@ -1,5 +1,6 @@
 #include "cliptiq/paste.hpp"
 #include "db.hpp"
+#include "snippet_vault_db.hpp"
 #include <algorithm>
 namespace cliptiq {
 Result<SelectionAction> selection_action(unsigned held,
@@ -201,11 +202,17 @@ Result<SelectionOutcome> execute_selection(Store &store,
         q.bind(1, intent.command.id);
         if (!q.row())
           return Error{ErrorCode::NotFound, "Snippet disappeared"};
-        if (q.number(0) >
+        const bool protected_text = q.is_blob(1);
+        if (q.number(0) - (protected_text ? detail::snippet_cipher_overhead : 0) >
             static_cast<std::int64_t>(store.limits().representation_bytes))
           return Error{ErrorCode::TooLarge, "Snippet exceeds clipboard limit"};
         snapshot = snippet_snapshot(
-            q.text(1), clipboard.capabilities().platform, store.limits());
+            detail::read_snippet_content(store, q, 1, intent.command.id),
+            clipboard.capabilities().platform, store.limits());
+        if (protected_text) {
+          snapshot.flags.transient = Flag::Yes;
+          snapshot.flags.concealed = Flag::Yes;
+        }
       }
       tx.commit();
     }

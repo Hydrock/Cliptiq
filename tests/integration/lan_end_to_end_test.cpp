@@ -1,5 +1,6 @@
 #include "platform/lan/Service.hpp"
 #include "platform/lan/Secrets.hpp"
+#include "cliptiq/snippets.hpp"
 #include <algorithm>
 #include <chrono>
 #include <cstdlib>
@@ -79,6 +80,48 @@ int main(){try{Device a,b;if(a.port==b.port)b.port=free_port();CHECK(!a.service-
  stage="PNG";Bytes png={137,80,78,71,13,10,26,10,0,0,0,13,73,72,68,82,0,0,0,1,0,0,0,1,8,6,0,0,0,31,21,196,137,0,0,0,13,73,68,65,84,120,156,99,248,207,192,240,31,0,5,0,1,255,137,153,61,29,0,0,0,0,73,69,78,68,174,66,96,130};b.send({{0,"portable","image/png",CanonicalKind::Image,png}});pump([&]{return a.count()==2&&a.writes.size()==1;});CHECK(a.writes.back().representations[0].data==png);
  stage="history-only reconnect";auto config=take(b.service->config());config.receive_mode=lan::ReceiveMode::HistoryOnly;ok(b.service->save(config,{}));pump([&]{return b.service->status().find("Connected")!=std::string::npos;});
  stage="URL history-only";std::string url="https://example.com/cliptiq";a.send({{0,"portable","text/uri-list",CanonicalKind::Url,Bytes(url.begin(),url.end())}});pump([&]{return b.count()==3;});CHECK(b.writes.size()==1);
+ stage="snippet sync requires both devices";
+ auto set_sync=[](Device& device,bool enabled){
+  auto config=take(device.service->config());config.snippets=enabled;ok(device.service->save(config,{}));
+ };
+ auto folder_a=take(create_folder(*a.store,"A snippets"));
+ auto folder_b=take(create_folder(*b.store,"B snippets"));
+ Snippet local;local.folder_id=folder_a;local.title="Greeting";local.content="  Multi-line snippet\nwith whitespace  ";
+ auto id=take(save_snippet(*a.store,local));
+ set_sync(a,true);
+ pump([&]{return a.service->status().find("Connected")!=std::string::npos;});
+ a.send({{0,"portable","text/plain",CanonicalKind::Text,{'s','t','i','l','l',' ','c','l','i','p','b','o','a','r','d'}}});
+ pump([&]{return b.count()==4;});
+ CHECK(take(list_folders(*b.store)).size()==1);
+ CHECK(!get_snippet(*b.store,id));
+
+ stage="initial snippet merge";
+ auto clipboard_a=a.writes.size(),clipboard_b=b.writes.size();
+ auto history_a=a.count(),history_b=b.count();
+ set_sync(b,true);
+ pump([&]{return bool(get_snippet(*b.store,id))&&take(list_folders(*a.store)).size()==2;});
+ CHECK(take(list_folders(*b.store)).size()==2);
+ CHECK(take(get_snippet(*b.store,id)).content==local.content);
+
+ stage="snippet edits reach the peer";
+ auto edited=take(get_snippet(*b.store,id));edited.content="Edited on B";edited.enabled=false;
+ take(save_snippet_committed(*b.store,edited));
+ ok(move_snippet(*b.store,id,folder_b,0));
+ pump([&]{auto copy=take(get_snippet(*a.store,id));return copy.content==edited.content&&!copy.enabled&&copy.folder_id==folder_b;});
+
+ stage="snippet changes catch up after reconnect";
+ set_sync(b,false);
+ ok(erase_snippet_item(*a.store,{SnippetItemKind::Folder,folder_b}));
+ auto offline=take(create_folder(*b.store,"Created while sync was off"));
+ CHECK(get_snippet(*b.store,id));
+ set_sync(b,true);
+ pump([&]{
+  auto folders=take(list_folders(*a.store));
+  return !get_snippet(*b.store,id)&&std::any_of(folders.begin(),folders.end(),[&](const auto& f){return f.id==offline;});
+ });
+ CHECK(a.writes.size()==clipboard_a&&b.writes.size()==clipboard_b);
+ CHECK(a.count()==history_a&&b.count()==history_b);
+
  stage="three device mesh";Device c;
  auto ca=take(a.service->config()),cb=take(b.service->config()),cc=take(c.service->config());
  lan::Peer ac;ac.id=lan::new_id();ac.name="C";ac.host="localhost";ac.port=c.port;ca.peers.push_back(ac);
@@ -110,5 +153,5 @@ int main(){try{Device a,b;if(a.port==b.port)b.port=free_port();CHECK(!a.service-
   }
  }
  if(std::getenv("CLIPTIQ_LAN_IDLE_BENCH")){std::cout<<"READY three connected services idle"<<std::endl;auto until=std::chrono::steady_clock::now()+std::chrono::seconds(40);while(std::chrono::steady_clock::now()<until){a.service->poll();b.service->poll();c.service->poll();std::this_thread::sleep_for(std::chrono::milliseconds(20));}}
- a.service->stop();b.service->stop();c.service->stop();CHECK(!a.service->running()&&!b.service->running()&&!c.service->running());std::cout<<"PASS real TLS Service pair: text/PNG/URL, provenance, no echo, history-only, stop\n";
+ a.service->stop();b.service->stop();c.service->stop();CHECK(!a.service->running()&&!b.service->running()&&!c.service->running());std::cout<<"PASS real TLS Service pair: text/PNG/URL, provenance, no echo, history-only, snippet sync, stop\n";
  }catch(const std::exception&e){std::cerr<<e.what()<<'\n';return 1;}}

@@ -324,7 +324,8 @@ struct NativeMenu::State : std::enable_shared_from_this<State> {
     DestroyMenu(context);
     if(id==1){open_workspace();ShowWindow(window,SW_SHOWNORMAL);SetForegroundWindow(window);status.launcher_visible=true;}
     else if((id==2||id==3) && callback){
-      auto cb=callback;cb({id==2?MenuAction::OpenSettings:MenuAction::Quit,"",model.revision});
+      auto cb=callback;
+      cb({id==2?MenuAction::OpenSettings:MenuAction::Quit,"",model.revision});
     }
   }
   void popup(const InvocationContext &ctx = {}) {

@@ -15,6 +15,10 @@
 #endif
 #endif
 #include "Application.hpp"
+#ifdef CLIPTIQ_WITH_SNIPPET_VAULT
+#include "SnippetVaultDialog.hpp"
+#include "lan/Secrets.hpp"
+#endif
 #ifdef CLIPTIQ_WITH_LAN
 #ifdef _WIN32
 #ifndef NOMINMAX
@@ -296,6 +300,23 @@ int host(int argc, char **argv) {
     bool startup_problem = false;
 #endif
     auto store = take(open_store(path));
+#ifdef CLIPTIQ_WITH_SNIPPET_VAULT
+    const SnippetCredentials snippet_credentials{
+      [](const std::string& id){return lan::read_secret("snippet-vault-"+id);},
+      [](const std::string& id,const std::string& key){return lan::write_secret("snippet-vault-"+id,key);}
+    };
+    auto ensure_snippet_access = [&]() -> bool {
+      auto vault = snippet_vault(store);
+      if(!vault) {
+        native::show_vault_error(tr(vault.error().message));
+        return false;
+      }
+      if(vault.value().credential_id.empty() || vault.value().unlocked) return true;
+      if(restore_snippet_access(store,snippet_credentials)) return true;
+      auto unlocked = prompt_snippet_vault(store,snippet_credentials);
+      return unlocked && unlocked.value();
+    };
+#endif
 #ifdef CLIPTIQ_WITH_SETTINGS
     auto preferences = take(load_settings(store));
 #ifdef CLIPTIQ_WITH_SOUND
@@ -396,6 +417,9 @@ int host(int argc, char **argv) {
     settings = settings_menu(preferences);
 #else
     settings.inline_count = 5;
+#endif
+#ifdef CLIPTIQ_WITH_SNIPPET_VAULT
+    const bool snippet_security_available = !smoke && !demo && path != ":memory:";
 #endif
     auto model = take(build_menu(store, kind, settings));
 #endif
@@ -590,6 +614,17 @@ int host(int argc, char **argv) {
 // Native workspace reuses the existing stable-ID model and controller.
 #if (defined(_WIN32) || defined(__APPLE__)) && defined(CLIPTIQ_WITH_LIFECYCLE) && defined(CLIPTIQ_WITH_SETTINGS)
     options.workspace_enabled = !smoke;
+#if defined(CLIPTIQ_WITH_SNIPPET_VAULT) && defined(CLIPTIQ_WITH_SETTINGS)
+    if (snippet_security_available) settings_window.snippet_security([&] {
+#ifdef CLIPTIQ_WITH_EDITOR
+      auto closed = editor_window.request_close();
+      if (!closed || !closed.value()) return;
+#endif
+      auto result = prompt_snippet_vault(store,snippet_credentials);
+      if (!result) std::cerr << result.error().message << '\n';
+      refresh = true;
+    });
+#endif
     options.transient_popup = !smoke;
     options.workspace_model = [&]() -> Result<MenuModel> {
       auto workspace_settings=settings;
@@ -692,6 +727,9 @@ int host(int argc, char **argv) {
 #endif
     );
     ok(ui.initialize());
+#ifdef CLIPTIQ_WITH_SNIPPET_VAULT
+    if (snippet_security_available) ensure_snippet_access();
+#endif
     for (auto &i : model.items)
       if (
 #ifndef CLIPTIQ_WITH_EDITOR
@@ -847,6 +885,10 @@ int host(int argc, char **argv) {
     };
 #ifdef CLIPTIQ_WITH_EDITOR
     auto ensure_editor = [&]() -> Result<void> {
+#ifdef CLIPTIQ_WITH_SNIPPET_VAULT
+      if (!ensure_snippet_access())
+        return Error{ErrorCode::ReadOnly,tr("Unlock encrypted snippets with the master password")};
+#endif
       if (!editor_session) {
         SnippetEditorCallbacks callbacks;
         // Text autosave completion only invalidates the menu. Folder routing
@@ -1076,6 +1118,10 @@ int host(int argc, char **argv) {
         SelectionIntent intent;
         intent.command = std::move(*pending_selection);
         pending_selection.reset();
+#ifdef CLIPTIQ_WITH_SNIPPET_VAULT
+        if (intent.command.action == MenuAction::SelectSnippet && !ensure_snippet_access())
+          continue;
+#endif
         auto action =
             selection_action(intent.command.invocation.modifiers, bindings);
         if (!action)

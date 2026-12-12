@@ -58,10 +58,12 @@ using namespace cliptiq;
   std::function<void(unsigned)> selectPage;
   std::function<void()> closed;
   std::function<void()> advanced;
+  std::function<void()> snippetSecurity;
   std::function<void(bool)> preview;
   CliptiqShortcutEditor *editor;
 }
 - (void)advanced:(id)sender;
+- (void)snippetSecurity:(id)sender;
 - (void)apply:(id)sender;
 - (void)preview:(id)sender;
 @end
@@ -71,6 +73,7 @@ using namespace cliptiq;
   auto index=[view indexOfTabViewItem:item];if(index>=0&&selectPage)selectPage(unsigned(index));
 }
 - (void)advanced:(id)sender { (void)sender;if(advanced)advanced(); }
+- (void)snippetSecurity:(id)sender { (void)sender;if(snippetSecurity)snippetSecurity(); }
 - (void)preview:(id)sender { if (preview) preview([sender tag] != 0); }
 - (void)apply:(id)sender {
   (void)sender;
@@ -116,9 +119,10 @@ struct NativeSettings::State : std::enable_shared_from_this<State> {
   CliptiqSettingsActions *target = nil;
   Settings settings;
   std::function<void(void*)> advanced;
+  std::function<void()> snippet_security;
   std::function<Result<void>()> apply_advanced;
   NSTabView *tabs=nil;
-  std::array<bool,10> loaded{};
+  std::array<bool,11> loaded{};
   std::function<void(unsigned)> load_page;
   std::function<void(bool, int)> preview;
   NSButton *previewCopy = nil, *previewPaste = nil;
@@ -236,9 +240,11 @@ NativeSettings::show(Settings settings, const Capabilities &caps,
     loc(@"Shortcuts"), loc(@"Updates"), loc(@"Beta"), loc(@"About"), loc(@"Sounds"), loc(@"Network")
   ];
   auto stacks=[NSMutableArray<NSStackView*> new];
-  for (unsigned g = 0; g < (s->advanced ? 10u : 9u); ++g) {
-    auto item = [[NSTabViewItem alloc] initWithIdentifier:names[g]];
-    item.label = names[g];
+  const unsigned securityPage = s->advanced ? 10u : 9u;
+  for (unsigned g = 0; g < securityPage + unsigned(bool(s->snippet_security)); ++g) {
+    auto name = g == securityPage ? loc(@"Security") : names[g];
+    auto item = [[NSTabViewItem alloc] initWithIdentifier:name];
+    item.label = name;
     auto scroll =
         [[NSScrollView alloc] initWithFrame:NSMakeRect(0, 0, 850, 570)];
     scroll.contentView = [[CliptiqSettingsClipView alloc] initWithFrame:scroll.contentView.frame];
@@ -259,8 +265,15 @@ NativeSettings::show(Settings settings, const Capabilities &caps,
     [stacks addObject:stack];
     [tabs addTabViewItem:item];
   }
-  s->load_page=[weak,caps,stacks](unsigned page){
+  s->load_page=[weak,caps,stacks,securityPage](unsigned page){
   auto s=weak.lock();if(!s||page>=stacks.count||s->loaded[page])return;s->loaded[page]=true;
+  if (page == securityPage) {
+    s->target->snippetSecurity = s->snippet_security;
+    auto button = [NSButton buttonWithTitle:loc(@"Snippet encryption")
+                                     target:s->target action:@selector(snippetSecurity:)];
+    [stacks[page] addArrangedSubview:button];
+    return;
+  }
   for (auto &f : settings_fields(s->settings, caps)) {
     if(unsigned(f.group)!=page)continue;
     auto row = [NSStackView new];
@@ -378,6 +391,7 @@ bool NativeSettings::confirm_clear() const {
 }
 void NativeSettings::advanced_apply(std::function<Result<void>()> cb) {state_->apply_advanced=std::move(cb);}
 void NativeSettings::advanced(std::function<void(void*)> cb) { state_->advanced=std::move(cb); }
+void NativeSettings::snippet_security(std::function<void()> cb) { state_->snippet_security=std::move(cb); }
 void NativeSettings::sound_preview(std::function<void(bool, int)> callback) {
   state_->preview = std::move(callback);
   state_->previewCopy.enabled = bool(state_->preview);

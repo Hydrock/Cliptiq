@@ -47,6 +47,7 @@ struct NativeSettings::State : std::enable_shared_from_this<State> {
   HWND window = nullptr, tabs = nullptr, message = nullptr;
   Settings settings;
   std::function<void(void*)> advanced;
+  std::function<void()> snippet_security;
   HFONT font = nullptr, help_font = nullptr;
   std::function<void(bool, int)> preview;
   HWND preview_copy = nullptr, preview_paste = nullptr;
@@ -145,6 +146,10 @@ struct NativeSettings::State : std::enable_shared_from_this<State> {
       }
 
         if (msg == WM_COMMAND && LOWORD(wp) == 302) { if(p->state->advanced) p->state->advanced(w); return 0; }
+        if (msg == WM_COMMAND && LOWORD(wp) == 101 && p->state->snippet_security) {
+          p->state->snippet_security();
+          return 0;
+        }
         if (msg == WM_COMMAND && (LOWORD(wp) == 300 || LOWORD(wp) == 301)) { p->state->test_sound(LOWORD(wp) == 301); return 0; }
         if (msg == WM_SIZE) {
           if(auto child=GetDlgItem(w,303)){RECT r{};GetClientRect(w,&r);MoveWindow(child,0,0,r.right,r.bottom,TRUE);ShowScrollBar(w,SB_VERT,FALSE);return 0;}
@@ -199,7 +204,7 @@ struct NativeSettings::State : std::enable_shared_from_this<State> {
       }
       return DefWindowProcW(w, msg, wp, lp);
     }
-  } pages[10];
+  } pages[11];
   HWND apply_button = nullptr;
   void set_message(const std::wstring& value) {
     SetWindowTextW(message,value.c_str());
@@ -306,8 +311,8 @@ struct NativeSettings::State : std::enable_shared_from_this<State> {
   }
   void page() {
     int selected = TabCtrl_GetCurSel(tabs);
-    for (int p = 0; p < 10; ++p)
-      ShowWindow(pages[p].window, p == selected ? SW_SHOW : SW_HIDE);
+    for (int p = 0; p < int(std::size(pages)); ++p)
+      if (pages[p].window) ShowWindow(pages[p].window, p == selected ? SW_SHOW : SW_HIDE);
   }
   static LRESULT CALLBACK proc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
     auto s = reinterpret_cast<State *>(GetWindowLongPtrW(w, GWLP_USERDATA));
@@ -405,11 +410,13 @@ NativeSettings::show(Settings settings, const Capabilities &caps,
       0, WC_TABCONTROLW, L"", WS_CHILD | WS_VISIBLE | WS_TABSTOP | TCS_MULTILINE, 8, 8, 884,
       690, s->window, reinterpret_cast<HMENU>(200), wc.hInstance, nullptr);
   const wchar_t *names[] = {L"\u041e\u0431\u0449\u0438\u0435", L"\u041c\u0435\u043d\u044e", L"\u0424\u043e\u0440\u043c\u0430\u0442\u044b", L"\u0418\u0441\u043a\u043b\u044e\u0447\u0435\u043d\u0438\u044f", L"\u041a\u043b\u0430\u0432\u0438\u0448\u0438", L"\u041e\u0431\u043d\u043e\u0432\u043b\u0435\u043d\u0438\u044f", L"\u0415\u0449\u0451", L"\u041e \u043f\u0440\u043e\u0433\u0440\u0430\u043c\u043c\u0435", L"\u0417\u0432\u0443\u043a\u0438", lw(L"Network")};
-  int rows[10]{};
-  for (int p = 0; p < (s->advanced ? 10 : 9); ++p) {
+  const int security_page = s->advanced ? 10 : 9;
+  const int page_count = security_page + int(bool(s->snippet_security));
+  int rows[11]{};
+  for (int p = 0; p < page_count; ++p) {
     TCITEMW item{};
     item.mask = TCIF_TEXT;
-    item.pszText = const_cast<wchar_t *>(names[p]);
+    item.pszText = const_cast<wchar_t *>(p == security_page ? lw(L"Security") : names[p]);
     SendMessageW(s->tabs, TCM_INSERTITEMW, WPARAM(p), reinterpret_cast<LPARAM>(&item));
     s->pages[p].state = s.get();
     s->pages[p].window =
@@ -501,7 +508,7 @@ NativeSettings::show(Settings settings, const Capabilities &caps,
     }
     s->pages[p].rows.push_back({label,control,help,reason_control,multi?90:30,!options.empty()});
   }
-  for (int p = 0; p < 10; ++p) {
+  for (int p = 0; p < page_count; ++p) {
     s->pages[p].height = rows[p] + 12;
     s->pages[p].rows_bottom=rows[p];
   }
@@ -531,8 +538,15 @@ NativeSettings::show(Settings settings, const Capabilities &caps,
       WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_DEFPUSHBUTTON, 780, 710, 100, 30,
       s->window, reinterpret_cast<HMENU>(100), wc.hInstance, nullptr);
   SendMessageW(apply, WM_SETFONT, reinterpret_cast<WPARAM>(font), TRUE);
+  if (s->snippet_security) {
+    auto security = CreateWindowExW(
+      0, L"BUTTON", lw(L"Snippet encryption"), WS_CHILD | WS_VISIBLE | WS_TABSTOP,
+      24, 6, 260, 36, s->pages[security_page].window, reinterpret_cast<HMENU>(101), wc.hInstance, nullptr);
+    SendMessageW(security, WM_SETFONT, reinterpret_cast<WPARAM>(font), TRUE);
+  }
   SendMessageW(s->message, WM_SETFONT, reinterpret_cast<WPARAM>(font), TRUE);
   for (auto &p : s->pages) {
+    if (!p.window) continue;
     for (auto child = GetWindow(p.window, GW_CHILD); child; child = GetWindow(child, GW_HWNDNEXT)) {
       if(GetDlgCtrlID(child)==303)continue;
       bool field=false;for(auto &row:p.rows)if(child==row.label||child==row.control||child==row.help||child==row.reason)field=true;
@@ -574,6 +588,7 @@ bool NativeSettings::confirm_clear() const {
                      L"Cliptiq", MB_OKCANCEL | MB_ICONQUESTION) == IDOK;
 }
 void NativeSettings::advanced(std::function<void(void*)> cb) { state_->advanced=std::move(cb); }
+void NativeSettings::snippet_security(std::function<void()> cb) { state_->snippet_security=std::move(cb); }
 void NativeSettings::sound_preview(std::function<void(bool, int)> callback) {
   state_->preview = std::move(callback);
   if (state_->preview_copy) EnableWindow(state_->preview_copy, bool(state_->preview));

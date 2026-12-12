@@ -8,6 +8,7 @@ struct NativeSettings::State : std::enable_shared_from_this<State> {
   GtkWidget *window = nullptr, *message = nullptr;
   Settings settings;
   std::function<void(void*)> advanced;
+  std::function<void()> snippet_security;
   std::function<Result<void>(Settings)> apply;
   std::function<Result<void>(const HotkeyMap &)> authorize;
   std::map<std::string, GtkWidget *> controls;
@@ -196,6 +197,18 @@ NativeSettings::show(Settings settings, const Capabilities &caps,
                      static_cast<State *>(data)->save();
                    }),
                    s.get());
+  if (s->snippet_security) {
+    auto page = gtk_box_new(GTK_ORIENTATION_VERTICAL, 8);
+    gtk_container_set_border_width(GTK_CONTAINER(page), 12);
+    auto button = gtk_button_new_with_label(lc("Snippet encryption"));
+    gtk_widget_set_halign(button, GTK_ALIGN_START);
+    g_signal_connect(button, "clicked", G_CALLBACK(+[](GtkButton*, gpointer data) {
+      auto callback = static_cast<State*>(data)->snippet_security;
+      if (callback) callback();
+    }), s.get());
+    gtk_box_pack_start(GTK_BOX(page), button, FALSE, FALSE, 0);
+    gtk_notebook_append_page(GTK_NOTEBOOK(tabs), page, gtk_label_new(lc("Security")));
+  }
   gtk_box_pack_end(GTK_BOX(box), apply, FALSE, FALSE, 0);
   g_signal_connect(
       s->window, "delete-event",
@@ -228,6 +241,7 @@ bool NativeSettings::confirm_clear() const {
   return confirmed;
 }
 void NativeSettings::advanced(std::function<void(void*)> cb) { state_->advanced=std::move(cb); }
+void NativeSettings::snippet_security(std::function<void()> cb) { state_->snippet_security=std::move(cb); }
 void NativeSettings::sound_preview(std::function<void(bool, int)>) {}
 void NativeSettings::status(const std::string &value) {
   if (state_->message)

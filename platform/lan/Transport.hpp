@@ -1,5 +1,5 @@
 #pragma once
-#include "cliptiq/types.hpp"
+#include "cliptiq/snippet_sync.hpp"
 #include <functional>
 #include <memory>
 namespace cliptiq::lan {
@@ -21,6 +21,8 @@ struct TransportCallbacks {
   std::function<Result<void>(std::string, Bytes, std::string)> received;
   std::function<void(std::string, std::string)> status;
   std::function<void()> started, stopped, tick;
+  std::function<std::optional<SnippetSyncFrame>(const std::string &, std::int64_t)> next_snippet;
+  std::function<Result<void>(const std::string &, const Bytes &)> received_snippet;
 };
 class Transport {
 public:

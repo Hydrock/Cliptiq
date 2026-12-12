@@ -5,13 +5,13 @@ namespace {
 Error failure(OSStatus status) {
  if(status==errSecItemNotFound) return {ErrorCode::NotFound,"Credential not found"};
  if(status==errSecInteractionNotAllowed || status==errSecAuthFailed || status==errSecUserCanceled)
-  return {ErrorCode::Io,"Unlock the macOS login Keychain to access LAN credentials"};
+  return {ErrorCode::Io,"Unlock the macOS login Keychain to access Cliptiq credentials"};
  return {ErrorCode::Io,"macOS Keychain credential operation failed"};
 }
 CFMutableDictionaryRef query(const std::string& ref) {
  auto q=CFDictionaryCreateMutable(nullptr,0,&kCFTypeDictionaryKeyCallBacks,&kCFTypeDictionaryValueCallBacks);
  CFDictionarySetValue(q,kSecClass,kSecClassGenericPassword);
- CFDictionarySetValue(q,kSecAttrService,CFSTR("Cliptiq/LAN"));
+ CFDictionarySetValue(q,kSecAttrService,snippet_credential(ref) ? CFSTR("Cliptiq/Snippets") : CFSTR("Cliptiq/LAN"));
  auto account=CFStringCreateWithBytes(nullptr,reinterpret_cast<const UInt8*>(ref.data()),ref.size(),kCFStringEncodingASCII,false);
  CFDictionarySetValue(q,kSecAttrAccount,account); CFRelease(account);
  // Never leave the clipboard worker waiting for an authentication dialog.

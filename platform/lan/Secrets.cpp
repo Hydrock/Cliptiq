@@ -24,7 +24,10 @@ Error io() { return {ErrorCode::Io,"Native credential operation failed"}; }
 bool valid_ref(const std::string& s) { return !s.empty() && s.size()<=128 && std::all_of(s.begin(),s.end(),[](unsigned char c){return (c>='a'&&c<='z')||(c>='A'&&c<='Z')||(c>='0'&&c<='9')||c=='-'||c=='_';}); }
 bool valid_key(const std::string& s) { return s.size()==64 && std::all_of(s.begin(),s.end(),[](unsigned char c){return (c>='0'&&c<='9')||(c>='a'&&c<='f')||(c>='A'&&c<='F');}); }
 #ifdef _WIN32
-std::wstring target(const std::string& ref) { return L"Cliptiq/LAN/"+std::wstring(ref.begin(),ref.end()); }
+std::wstring target(const std::string& ref) {
+ return (snippet_credential(ref) ? L"Cliptiq/Snippets/" : L"Cliptiq/LAN/") +
+        std::wstring(ref.begin(),ref.end());
+}
 #endif
 }
 Result<std::string> generate_key() {

@@ -1,5 +1,6 @@
 #include "cliptiq/snippets.hpp"
-#include "db.hpp"
+#include "snippet_text.hpp"
+#include "snippet_vault_db.hpp"
 #include <algorithm>
 #include <random>
 #include <set>
@@ -8,45 +9,10 @@ namespace {
 using namespace detail;
 constexpr std::uint64_t text_limit = 1024 * 1024,
                         total_limit = 16 * 1024 * 1024;
-void utf8(const std::string &s, std::size_t limit) {
-  if (s.size() > limit)
-    throw Failure{{ErrorCode::TooLarge, "Snippet text/title exceeds limit"}};
-  for (std::size_t i = 0; i < s.size();) {
-    unsigned c = static_cast<unsigned char>(s[i++]), more = 0, min = 0;
-    if (!c)
-      invalid("NUL in snippet text");
-    if (c < 128)
-      continue;
-    if (c >= 0xc2 && c <= 0xdf) {
-      c &= 31;
-      more = 1;
-      min = 128;
-    } else if (c >= 0xe0 && c <= 0xef) {
-      c &= 15;
-      more = 2;
-      min = 2048;
-    } else if (c >= 0xf0 && c <= 0xf4) {
-      c &= 7;
-      more = 3;
-      min = 65536;
-    } else
-      invalid("Invalid snippet UTF-8");
-    if (i + more > s.size())
-      invalid("Incomplete snippet UTF-8");
-    for (unsigned n = 0; n < more; ++n) {
-      auto b = static_cast<unsigned char>(s[i++]);
-      if ((b & 192) != 128)
-        invalid("Invalid snippet UTF-8");
-      c = (c << 6) | (b & 63);
-    }
-    if (c < min || c > 0x10ffff || (c >= 0xd800 && c <= 0xdfff))
-      invalid("Invalid snippet Unicode scalar");
-  }
-}
 void id_valid(const std::string &id) {
   if (id.empty())
     invalid("Empty snippet item ID");
-  utf8(id, 1024);
+  validate_snippet_text(id, 1024);
 }
 std::string uuid() {
   std::random_device random;
@@ -74,9 +40,9 @@ void require_folder(sqlite3 *db, const FolderId &id) {
 }
 std::vector<std::string> ids(sqlite3 *db, const FolderId *folder = nullptr) {
   Statement q(db, folder ? "SELECT id FROM snippets WHERE folder_id=? ORDER BY "
-                           "position,rowid LIMIT 10001"
+                           "position,id LIMIT 10001"
                          : "SELECT id FROM snippet_folders ORDER BY "
-                           "position,rowid LIMIT 1001");
+                           "position,id LIMIT 1001");
   if (folder)
     q.bind(1, *folder);
   std::vector<std::string> out;
@@ -168,7 +134,7 @@ SnippetInfo header(Statement &q) {
   s.index = std::size_t(position);
   s.enabled = q.number(4) != 0;
   s.revision = std::uint64_t(q.number(5));
-  utf8(s.title, 1024);
+  validate_snippet_text(s.title, 1024);
   id_valid(s.id);
   return s;
 }
@@ -181,7 +147,7 @@ Result<std::vector<Folder>> list_folders(Store &store) {
                     "f.id,f.title,f.position,coalesce(s.enabled,1),coalesce(s."
                     "revision,0),length(CAST(f.title AS BLOB)) FROM "
                     "snippet_folders f LEFT JOIN snippet_folder_states s ON "
-                    "s.id=f.id ORDER BY f.position,f.rowid LIMIT 1001");
+                    "s.id=f.id ORDER BY f.position,f.id LIMIT 1001");
         std::vector<Folder> out;
         while (q.row()) {
           if (out.size() >= 1000 || q.number(5) > 1024)
@@ -195,7 +161,7 @@ Result<std::vector<Folder>> list_folders(Store &store) {
           f.index = std::size_t(q.number(2));
           f.enabled = q.number(3) != 0;
           f.revision = std::uint64_t(q.number(4));
-          utf8(f.title, 1024);
+          validate_snippet_text(f.title, 1024);
           id_valid(f.id);
           out.push_back(std::move(f));
         }
@@ -210,7 +176,7 @@ Result<std::vector<SnippetInfo>> list_snippet_headers(Store &store) {
                     "s.id,s.folder_id,s.title,s.position,coalesce(v.enabled,1),"
                     "coalesce(v.revision,0),length(CAST(s.title AS BLOB)) FROM "
                     "snippets s LEFT JOIN snippet_states v ON v.id=s.id ORDER "
-                    "BY s.folder_id,s.position,s.rowid LIMIT 10001");
+                    "BY s.folder_id,s.position,s.id LIMIT 10001");
         std::vector<SnippetInfo> out;
         while (q.row()) {
           if (out.size() >= 10000 || q.number(6) > 1024)
@@ -233,7 +199,8 @@ Result<Snippet> get_snippet(Store &store, const SnippetId &id) {
     q.bind(1, id);
     if (!q.row())
       return Error{ErrorCode::NotFound, "Snippet disappeared"};
-    if (q.number(6) > std::int64_t(std::min(
+    const auto content_size = q.number(6) - (q.is_blob(7) ? snippet_cipher_overhead : 0);
+    if (content_size > std::int64_t(std::min(
                           text_limit, store.limits().representation_bytes)) ||
         q.number(8) > 1024)
       return Error{
@@ -241,8 +208,8 @@ Result<Snippet> get_snippet(Store &store, const SnippetId &id) {
           "Snippet text/title exceeds editor limit; original preserved"};
     Snippet s;
     static_cast<SnippetInfo &>(s) = header(q);
-    s.content = q.text(7);
-    utf8(s.content, std::size_t(text_limit));
+    s.content = read_snippet_content(store, q, 7, id);
+    validate_snippet_text(s.content, std::size_t(text_limit));
     return s;
   });
 }
@@ -272,12 +239,13 @@ Result<std::vector<Snippet>> list_snippets(Store &store,
 }
 Result<FolderId> create_folder(Store &store, const std::string &title) {
   return detail::guarded<FolderId>([&]() -> Result<FolderId> {
-    utf8(title, 1024);
+    validate_snippet_text(title, 1024);
     auto db = store.connection();
     Transaction tx(db);
     auto order = ids(db);
     if (order.size() >= 1000)
       return Error{ErrorCode::TooLarge, "Folder count limit"};
+    if (!normalized(db)) reindex(db, true, order);
     auto id = uuid();
     Statement q(db,
                 "INSERT INTO snippet_folders(id,title,position) VALUES(?,?,?)");
@@ -293,7 +261,7 @@ Result<FolderId> create_folder(Store &store, const std::string &title) {
 Result<Folder> save_folder_committed(Store &store, const Folder &folder) {
   return detail::guarded<Folder>([&]() -> Result<Folder> {
     id_valid(folder.id);
-    utf8(folder.title, 1024);
+    validate_snippet_text(folder.title, 1024);
     auto db = store.connection();
     Transaction tx(db);
     check_version(db, true, folder.id, folder.revision);
@@ -325,17 +293,19 @@ Result<Folder> save_folder_committed(Store &store, const Folder &folder) {
 }
 Result<Snippet> save_snippet_committed(Store &store, const Snippet &s) {
   return detail::guarded<Snippet>([&]() -> Result<Snippet> {
-    utf8(s.title, 1024);
-    utf8(s.content, std::size_t(std::min(text_limit,
+    validate_snippet_text(s.title, 1024);
+    validate_snippet_text(s.content, std::size_t(std::min(text_limit,
                                          store.limits().representation_bytes)));
     auto db = store.connection();
     Transaction tx(db);
     require_folder(db, s.folder_id);
     std::string id = s.id.empty() ? uuid() : s.id;
     id_valid(id);
-    Statement budget(db, "SELECT count(*),coalesce(sum(length(CAST(content AS "
-                         "BLOB))),0) FROM snippets WHERE id<>?");
-    budget.bind(1, id);
+    Statement budget(db, "SELECT count(*),coalesce(sum(length(CAST(content AS BLOB))"
+                         "-CASE typeof(content) WHEN 'blob' THEN ? ELSE 0 END),0)"
+                         " FROM snippets WHERE id<>?");
+    budget.bind(1, std::int64_t(snippet_cipher_overhead));
+    budget.bind(2, id);
     budget.row();
     if (budget.number(0) >= 10000 ||
         std::uint64_t(budget.number(1)) + s.content.size() > total_limit)
@@ -369,12 +339,12 @@ Result<Snippet> save_snippet_committed(Store &store, const Snippet &s) {
       q.bind(1, id);
       q.bind(2, s.folder_id);
       q.bind(3, s.title);
-      q.bind(4, s.content);
+      bind_snippet_content(store, q, 4, id, s.content);
       q.bind(5, std::int64_t(destination.size() - 1));
     } else {
       q.bind(1, s.folder_id);
       q.bind(2, s.title);
-      q.bind(3, s.content);
+      bind_snippet_content(store, q, 3, id, s.content);
       q.bind(4, fast ? std::int64_t(s.index) : std::int64_t(destination.size() - 1));
       q.bind(5, id);
     }

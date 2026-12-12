@@ -18,6 +18,7 @@ struct LanSettingsDraft {
     flag("paused","Pause LAN sharing",config.paused);
     flag("history","Receive into history only",config.receive_mode==lan::ReceiveMode::HistoryOnly);
     flag("text","Share text",config.text); flag("urls","Share URLs",config.urls); flag("images","Share images",config.images);
+    flag("snippets","Sync snippets",config.snippets);
     for(const auto& p:config.peers){
       auto prefix=p.id+":";
       add(prefix+"name","Peer name",p.name); add(prefix+"host","Peer address",p.host);add(prefix+"port","Peer port",std::to_string(p.port));
@@ -31,6 +32,7 @@ struct LanSettingsDraft {
     if(f.key=="name")return tr("This computer");
     if(f.key=="paused")return tr("Clipboard sharing");
     if(f.key=="text")return tr("Shared formats");
+    if(f.key=="snippets")return tr("Snippets");
     for(size_t i=0;i<config.peers.size();++i)if(f.key==config.peers[i].id+":name")return tr("Device")+" "+std::to_string(i+1)+" — "+config.peers[i].name;
     return {};
   }
@@ -44,6 +46,7 @@ struct LanSettingsDraft {
     if(key=="text")return tr("Allows sending and receiving plain text. Only new copies are shared; your existing clipboard history is not sent.");
     if(key=="urls")return tr("Allows sending and receiving links recognized by the clipboard as URLs. A link copied as plain text also depends on the text setting.");
     if(key=="images")return tr("Allows sending and receiving images, converted to PNG. Maximum 8 MiB per transfer and 8 million pixels per image. Files and folders are not transferred.");
+    if(key=="snippets")return tr("Sync snippet folders and their contents with paired devices. Turn this on on each participating device. Changes and deletions sync after reconnecting.");
     if(key=="peer:name")return tr("A friendly name for the OTHER device, for example Work Mac. This name labels copies received from it in your history. It does not have to match its system name.");
     if(key=="peer:host")return tr("The IP address or DNS name of the OTHER computer, reachable from here over LAN or VPN, for example 192.168.1.20 or pc.local.");
     if(key=="peer:port")return tr("Enter the listen port configured on the OTHER computer. Usually 49731. This is its port, not necessarily the listen port of this computer.");
@@ -60,7 +63,7 @@ struct LanSettingsDraft {
     auto n=port("port"); if(!n||n>65535)return Error{ErrorCode::InvalidArgument,tr("Port must be between 1 and 65535")};
     candidate.device_name=get("name");candidate.bind_address=get("bind");candidate.port=std::uint16_t(n);
     candidate.paused=get("paused")=="1";candidate.receive_mode=get("history")=="1"?lan::ReceiveMode::HistoryOnly:lan::ReceiveMode::ClipboardAndHistory;
-    candidate.text=get("text")=="1";candidate.urls=get("urls")=="1";candidate.images=get("images")=="1";
+    candidate.text=get("text")=="1";candidate.urls=get("urls")=="1";candidate.images=get("images")=="1";candidate.snippets=get("snippets")=="1";
     for(auto& p:candidate.peers){auto k=p.id+":";n=port(k+"port");if(!n||n>65535)return Error{ErrorCode::InvalidArgument,tr("Port must be between 1 and 65535")};p.name=get(k+"name");p.host=get(k+"host");p.port=std::uint16_t(n);p.enabled=get(k+"enabled")=="1";p.send=get(k+"send")=="1";p.receive=get(k+"receive")=="1";auto secret=get(k+"key");if(!secret.empty()){auto fp=lan::key_fingerprint(secret);if(!fp)return fp.error();next[p.id]=secret;}}
     config=std::move(candidate);keys=std::move(next);return {};
   }

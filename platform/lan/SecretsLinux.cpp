@@ -8,6 +8,9 @@ constexpr const char* service="org.freedesktop.secrets";
 constexpr const char* root="/org/freedesktop/secrets";
 constexpr const char* serviceInterface="org.freedesktop.Secret.Service";
 constexpr const char* itemInterface="org.freedesktop.Secret.Item";
+const char* application(const std::string& ref) {
+ return snippet_credential(ref) ? "Cliptiq/Snippets" : "Cliptiq/LAN";
+}
 using Variant=std::unique_ptr<GVariant,decltype(&g_variant_unref)>;
 Variant own(GVariant* v){return Variant(v,g_variant_unref);}
 struct Client {
@@ -33,7 +36,7 @@ struct Client {
   auto r=call(root,serviceInterface,"Unlock",g_variant_new("(^ao)",paths));if(!r)return false;
   auto prompt=own(g_variant_get_child_value(r.get(),1));
   if(std::string(g_variant_get_string(prompt.get(),nullptr))!="/") {
-   error={ErrorCode::Io,"Unlock your desktop keyring before accessing LAN credentials"};return false;
+   error={ErrorCode::Io,"Unlock your desktop keyring before accessing Cliptiq credentials"};return false;
   }
   auto unlocked=own(g_variant_get_child_value(r.get(),0));
   // Unlock returns an empty list for already unlocked objects on some backends;
@@ -42,7 +45,7 @@ struct Client {
  }
  std::vector<std::string> search(const std::string& ref,bool& success) {
   GVariantBuilder attrs;g_variant_builder_init(&attrs,G_VARIANT_TYPE("a{ss}"));
-  g_variant_builder_add(&attrs,"{ss}","application","Cliptiq/LAN");
+  g_variant_builder_add(&attrs,"{ss}","application",application(ref));
   g_variant_builder_add(&attrs,"{ss}","reference",ref.c_str());
   auto r=call(root,serviceInterface,"SearchItems",g_variant_new("(a{ss})",&attrs));success=bool(r);std::vector<std::string> paths;
   if(!r)return paths;
@@ -56,19 +59,20 @@ Result<void> write(const std::string& ref,const std::string& key) {
  Client c;if(!c.open())return c.error;
  auto alias=c.call(root,serviceInterface,"ReadAlias",g_variant_new("(s)","default"));if(!alias)return c.error;
  auto value=own(g_variant_get_child_value(alias.get(),0));std::string collection=g_variant_get_string(value.get(),nullptr);
- if(collection=="/")return Error{ErrorCode::Io,"Create a default desktop keyring before storing LAN credentials"};
+ if(collection=="/")return Error{ErrorCode::Io,"Create a default desktop keyring before storing Cliptiq credentials"};
  if(!c.unlock(collection))return c.error;
  GVariantBuilder attrs;g_variant_builder_init(&attrs,G_VARIANT_TYPE("a{ss}"));
- g_variant_builder_add(&attrs,"{ss}","application","Cliptiq/LAN");g_variant_builder_add(&attrs,"{ss}","reference",ref.c_str());
+ g_variant_builder_add(&attrs,"{ss}","application",application(ref));g_variant_builder_add(&attrs,"{ss}","reference",ref.c_str());
  GVariantBuilder props;g_variant_builder_init(&props,G_VARIANT_TYPE("a{sv}"));
- g_variant_builder_add(&props,"{sv}","org.freedesktop.Secret.Item.Label",g_variant_new_string("Cliptiq LAN peer"));
+ g_variant_builder_add(&props,"{sv}","org.freedesktop.Secret.Item.Label",
+                       g_variant_new_string(snippet_credential(ref) ? "Cliptiq snippet encryption" : "Cliptiq LAN peer"));
  g_variant_builder_add(&props,"{sv}","org.freedesktop.Secret.Item.Attributes",g_variant_builder_end(&attrs));
  auto empty=g_variant_new_fixed_array(G_VARIANT_TYPE_BYTE,nullptr,0,1);
  auto bytes=g_variant_new_fixed_array(G_VARIANT_TYPE_BYTE,key.data(),key.size(),1);
  auto secret=g_variant_new("(o@ay@ays)",c.session.c_str(),empty,bytes,"text/plain; charset=utf8");
  auto r=c.call(collection.c_str(),"org.freedesktop.Secret.Collection","CreateItem",g_variant_new("(a{sv}@(oayays)b)",&props,secret,TRUE));
  if(!r)return c.error;auto prompt=own(g_variant_get_child_value(r.get(),1));
- if(std::string(g_variant_get_string(prompt.get(),nullptr))!="/")return Error{ErrorCode::Io,"Unlock your desktop keyring before storing LAN credentials"};return {};
+ if(std::string(g_variant_get_string(prompt.get(),nullptr))!="/")return Error{ErrorCode::Io,"Unlock your desktop keyring before storing Cliptiq credentials"};return {};
 }
 Result<std::string> read(const std::string& ref) {
  Client c;if(!c.open())return c.error;bool success=false;auto paths=c.search(ref,success);if(!success)return c.error;
@@ -81,7 +85,7 @@ Result<std::string> read(const std::string& ref) {
 Result<void> erase(const std::string& ref) {
  Client c;bool success=false;auto paths=c.search(ref,success);if(!success)return c.error;
  for(const auto& path:paths){auto r=c.call(path.c_str(),itemInterface,"Delete",nullptr);if(!r)return c.error;
-  auto prompt=own(g_variant_get_child_value(r.get(),0));if(std::string(g_variant_get_string(prompt.get(),nullptr))!="/")return Error{ErrorCode::Io,"Unlock your desktop keyring before deleting LAN credentials"};}
+  auto prompt=own(g_variant_get_child_value(r.get(),0));if(std::string(g_variant_get_string(prompt.get(),nullptr))!="/")return Error{ErrorCode::Io,"Unlock your desktop keyring before deleting Cliptiq credentials"};}
  return {};
 }
 }

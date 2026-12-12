@@ -73,6 +73,7 @@ public:
   bool is_null(int i) const {
     return sqlite3_column_type(p_, i) == SQLITE_NULL;
   }
+  bool is_blob(int i) const { return sqlite3_column_type(p_, i) == SQLITE_BLOB; }
   std::string text(int i) const {
     auto p = sqlite3_column_text(p_, i);
     auto n = sqlite3_column_bytes(p_, i);

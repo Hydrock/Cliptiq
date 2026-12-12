@@ -358,8 +358,9 @@ Result<Settings> load_settings(Store &store, CapturePlatform platform) {
         if (v < 0)
           detail::invalid("Invalid settings revision");
         result.revision = std::uint64_t(v);
-      } else if(key=="tray") {
-        // Retired preference: the tray now has one automatically usable icon.
+      } else if (key == "tray" || key == "sound_copy_style" ||
+                 key == "sound_paste_style") {
+        // Older builds let users choose the tray icon and sound cues.
         continue;
       } else if (key.rfind("hotkey:", 0) == 0) {
         if(key.rfind("hotkey:folder:",0)==0 && !folder_hotkeys_enabled(platform))continue;

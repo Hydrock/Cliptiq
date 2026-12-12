@@ -24,7 +24,7 @@ struct Runtime {
  CapturePlatform platform;
  HistoryPolicy history;
  std::mutex mutex;
- bool stopping=false;
+ bool stopping=false,snippets_changed=false;
  std::deque<std::shared_ptr<Checkpoint>> checkpoints;
  std::deque<Delivery> deliveries;
  size_t delivery_bytes=0;
@@ -76,6 +76,29 @@ struct Service::State {
   auto r=std::make_shared<Runtime>();r->database=database;r->platform=platform;r->history=history;r->transport=std::make_unique<Transport>();
   if(clipboard.token){auto baseline=clipboard.token();if(baseline)r->baseline_token=std::move(baseline.value());}
   std::weak_ptr<Runtime> weak=r;TransportCallbacks callbacks;
+  if(configuration.snippets){
+   auto initialized=initialize_snippet_sync(ui,configuration.device_id);
+   if(!initialized)return initialized;
+   callbacks.next_snippet=[weak](const std::string& peer,std::int64_t cursor)->std::optional<SnippetSyncFrame>{
+    auto r=weak.lock();if(!r)return {};
+    auto db=r->connection();if(!db){r->report(peer,db.error().message);return {};}
+    auto frame=next_snippet_sync(*db.value(),cursor);
+    if(!frame){r->report(peer,frame.error().message);return {};}
+    return std::move(frame.value());
+   };
+   callbacks.received_snippet=[weak](const std::string& peer,const Bytes& wire)->Result<void>{
+    auto r=weak.lock();if(!r)return stopped();
+    auto db=r->connection();if(!db)return db.error();
+    auto changed=accept_snippet_sync(*db.value(),wire);
+    if(!changed){
+     r->report(peer,changed.error().message);
+     if(changed.error().code==ErrorCode::TooLarge)return {};
+     return changed.error();
+    }
+    if(changed.value()){std::lock_guard<std::mutex> lock(r->mutex);r->snippets_changed=true;}
+    return {};
+   };
+  }
   callbacks.tick=[weak]{if(auto r=weak.lock())r->flush();};
   callbacks.stopped=[weak]{if(auto r=weak.lock())r->store.reset();};
   callbacks.status=[weak](std::string peer,std::string value){if(auto r=weak.lock())r->report(peer,value);};
@@ -164,8 +187,8 @@ void Service::captured(const EntryId& id){
 }
 bool Service::poll(){
  auto r=state_->runtime;if(!r)return false;
- std::deque<std::shared_ptr<Checkpoint>> requests;std::optional<Delivery> delivery;
- {std::lock_guard<std::mutex> lock(r->mutex);requests.swap(r->checkpoints);if(!r->deliveries.empty()){delivery.emplace(std::move(r->deliveries.front()));r->delivery_bytes-=payload_size(delivery->event);r->deliveries.pop_front();}}
+ std::deque<std::shared_ptr<Checkpoint>> requests;std::optional<Delivery> delivery;bool snippets_changed=false;
+ {std::lock_guard<std::mutex> lock(r->mutex);requests.swap(r->checkpoints);snippets_changed=std::exchange(r->snippets_changed,false);if(!r->deliveries.empty()){delivery.emplace(std::move(r->deliveries.front()));r->delivery_bytes-=payload_size(delivery->event);r->deliveries.pop_front();}}
  for(auto &request:requests){auto token=state_->clipboard.token?state_->clipboard.token():Result<std::string>(Error{ErrorCode::Unsupported,"Clipboard token unavailable"});std::lock_guard<std::mutex> lock(request->mutex);if(!request->cancelled){request->result.emplace(std::move(token));request->done=true;}request->changed.notify_all();}
  if(delivery){
   auto current=state_->clipboard.token?state_->clipboard.token():Result<std::string>(Error{ErrorCode::Unsupported,"Clipboard unavailable"});
@@ -180,6 +203,6 @@ bool Service::poll(){
   if(written){state_->own_writes.emplace_back(current.value(),written.value());if(state_->own_writes.size()>64)state_->own_writes.pop_front();}
   r->report("",written?"Received into clipboard and history":"Saved in history; clipboard write failed");return true;
  }
- return false;
+ return snippets_changed;
 }
 }

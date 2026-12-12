@@ -23,7 +23,7 @@ Result<std::string> workspace_text(Store& store,const MenuCommand& command){
   struct Read {sqlite3* db;~Read(){sqlite3_exec(db,"ROLLBACK",nullptr,nullptr,nullptr);}} read{store.connection()};
   auto valid=validate_menu_command(store,command);if(!valid)return valid.error();
   if(command.action==MenuAction::SelectSnippet){
-    detail::Statement q(store.connection(),"SELECT substr(CAST(content AS BLOB),1,65536) FROM snippets WHERE id=?");
+    detail::Statement q(store.connection(),"SELECT CASE typeof(content) WHEN 'text' THEN substr(CAST(content AS BLOB),1,65536) END FROM snippets WHERE id=?");
     q.bind(1,command.id);if(!q.row())return Error{ErrorCode::NotFound,"Snippet disappeared"};
     return index_text(q.bytes(0),TextEncoding::Utf8);
   }

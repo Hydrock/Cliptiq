@@ -115,7 +115,7 @@ Result<void> rebuild_index(Store &s, const std::string &path,
       }
       detail::Statement snippets(
           s.connection(),
-          "SELECT s.id,s.title,s.content FROM snippets s LEFT JOIN "
+          "SELECT s.id,s.title,CASE typeof(s.content) WHEN 'text' THEN s.content ELSE '' END FROM snippets s LEFT JOIN "
           "snippet_states st ON st.id=s.id LEFT JOIN snippet_folder_states fs "
           "ON fs.id=s.folder_id WHERE coalesce(st.enabled,1)=1 AND "
           "coalesce(fs.enabled,1)=1 LIMIT 10001");

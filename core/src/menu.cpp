@@ -275,7 +275,7 @@ Result<MenuModel> build_menu(Store &store, MenuKind kind,
       detail::Statement folders(
           store.connection(),
           "SELECT id,substr(title,1,65536) FROM snippet_folders WHERE coalesce((SELECT enabled FROM snippet_folder_states WHERE id=snippet_folders.id),1)=1 ORDER BY "
-          "position,rowid LIMIT 1001");
+          "position,id LIMIT 1001");
       size_t total = 0;
       while (folders.row()) {
         if (snippets.size() >= 1000)
@@ -290,7 +290,7 @@ Result<MenuModel> build_menu(Store &store, MenuKind kind,
           folder.label = lc("Snippets");
         detail::Statement items(
             store.connection(),
-            "SELECT id,substr(title,1,65536),substr(content,1,65536) FROM "
+            "SELECT id,substr(title,1,65536),CASE typeof(content) WHEN 'text' THEN substr(content,1,65536) END FROM "
             "snippets WHERE folder_id=? AND coalesce((SELECT enabled FROM snippet_states WHERE id=snippets.id),1)=1 ORDER BY position,rowid LIMIT 10001");
         items.bind(1, folders.text(0));
         while (items.row()) {
