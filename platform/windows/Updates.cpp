@@ -8,7 +8,7 @@
 #include <chrono>
 namespace cliptiq {
 Result<std::string> native_update_feed(){
-  auto session=WinHttpOpen(L"Cliptiq/0.1.1",WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,nullptr,nullptr,0);
+  auto session=WinHttpOpen(L"Cliptiq/0.1.2",WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,nullptr,nullptr,0);
   if(!session)return Error{ErrorCode::Io,"Release check offline"};
   WinHttpSetTimeouts(session,5000,5000,5000,5000);
   auto connection=WinHttpConnect(session,L"github.com",443,0);
