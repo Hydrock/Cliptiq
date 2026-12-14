@@ -1,6 +1,7 @@
 #include "../SnippetVaultDialog.hpp"
 #include "cliptiq/locale.hpp"
 #import <AppKit/AppKit.h>
+#include <mbedtls/platform_util.h>
 
 @interface CliptiqPasswordVisibility : NSObject
 @property(nonatomic, strong) NSArray<NSTextField*>* maskedFields;
@@ -30,17 +31,23 @@ NSString* title(const char* key) {
 }
 }
 
-std::optional<VaultPassword> ask_vault_password(bool setup) {
+static std::optional<VaultPassword> password_dialog(bool setup, Store* change = nullptr) {
     auto alert = [NSAlert new];
     alert.messageText = title("Snippet encryption");
-    alert.informativeText = title(setup ? "Create a master password" : "Enter the master password");
-    [alert addButtonWithTitle:title(setup ? "Encrypt snippets" : "Unlock snippets")];
+    alert.informativeText = title(change ? "Change master password" : setup ? "Create a master password" : "Enter the master password");
+    [alert addButtonWithTitle:title(change ? "Change master password" : setup ? "Encrypt snippets" : "Unlock snippets")];
     [alert addButtonWithTitle:title("Cancel")];
-    alert.showsSuppressionButton = YES;
-    alert.suppressionButton.title = title("Remember on this computer");
-    auto view = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, 300, setup ? 116 : 52)];
+    alert.showsSuppressionButton = !change;
+    if (!change) alert.suppressionButton.title = title("Remember on this computer");
+    auto view = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, 300, change ? 148 : setup ? 116 : 52)];
+    NSSecureTextField* current = nil;
+    if (change) {
+        current = [[NSSecureTextField alloc] initWithFrame:NSMakeRect(0, 124, 300, 24)];
+        current.placeholderString = title("Current master password");
+        [view addSubview:current];
+    }
     auto password = [[NSSecureTextField alloc] initWithFrame:NSMakeRect(0, setup ? 92 : 28, 300, 24)];
-    password.placeholderString = alert.informativeText;
+    password.placeholderString = change ? title("New master password") : alert.informativeText;
     [view addSubview:password];
     NSSecureTextField* confirm = nil;
     if (setup) {
@@ -52,7 +59,7 @@ std::optional<VaultPassword> ask_vault_password(bool setup) {
         [view addSubview:advice];
     }
     auto visibility = [CliptiqPasswordVisibility new];
-    visibility.maskedFields = setup ? @[password, confirm] : @[password];
+    visibility.maskedFields = change ? @[current, password, confirm] : setup ? @[password, confirm] : @[password];
     auto visible = [NSMutableArray<NSTextField*> new];
     for (NSTextField* field in visibility.maskedFields) {
         auto plain = [[NSTextField alloc] initWithFrame:field.frame];
@@ -66,17 +73,35 @@ std::optional<VaultPassword> ask_vault_password(bool setup) {
     show.frame = NSMakeRect(0, 0, 300, 22);
     [view addSubview:show];
     for (NSArray<NSTextField*>* fields in @[visibility.maskedFields, visibility.visibleFields]) {
-        fields.firstObject.nextKeyView = setup ? fields[1] : show;
+        for (NSUInteger i = 1; i < fields.count; ++i)
+            fields[i-1].nextKeyView = fields[i];
         fields.lastObject.nextKeyView = show;
     }
     alert.accessoryView = view;
-    alert.window.initialFirstResponder = password;
+    alert.window.initialFirstResponder = visibility.maskedFields.firstObject;
     [NSApp activateIgnoringOtherApps:YES];
     std::optional<VaultPassword> result;
     while ([alert runModal] == NSAlertFirstButtonReturn) {
         auto fields = show.state == NSControlStateValueOn ? visibility.visibleFields : visibility.maskedFields;
-        auto value = fields.firstObject.stringValue;
-        const bool matches = !setup || [value isEqualToString:fields[1].stringValue];
+        auto value = fields[change ? 1 : 0].stringValue;
+        const bool matches = !setup || [value isEqualToString:fields.lastObject.stringValue];
+        if (change && !fields.firstObject.stringValue.length) {
+            alert.informativeText = title("Enter the master password");
+            continue;
+        }
+        if (change && value.length && matches) {
+            std::string oldPassword(fields.firstObject.stringValue.UTF8String);
+            std::string newPassword(value.UTF8String);
+            auto changed = change_snippet_password(*change, oldPassword, newPassword);
+            mbedtls_platform_zeroize(oldPassword.data(), oldPassword.size());
+            mbedtls_platform_zeroize(newPassword.data(), newPassword.size());
+            if (!changed) {
+                alert.informativeText = title(changed.error().message.c_str());
+                continue;
+            }
+            result = VaultPassword{};
+            break;
+        }
         if (value.length && matches) {
             result = VaultPassword{value.UTF8String, alert.suppressionButton.state == NSControlStateValueOn};
             break;
@@ -87,6 +112,19 @@ std::optional<VaultPassword> ask_vault_password(bool setup) {
     for (NSTextField* field in visibility.maskedFields) field.stringValue = @"";
     for (NSTextField* field in visibility.visibleFields) field.stringValue = @"";
     return result;
+}
+
+std::optional<VaultPassword> ask_vault_password(bool setup) {
+    return password_dialog(setup);
+}
+
+void prompt_password_change(Store& store) {
+    auto state = snippet_vault(store);
+    if (!state) return show_vault_error(tr(state.error().message));
+    if (state.value().credential_id.empty())
+        return show_vault_error(tr("Enable snippet encryption first."));
+    if (password_dialog(true, &store))
+        show_vault_error(tr("Master password changed."));
 }
 
 void show_vault_error(const std::string& error) {

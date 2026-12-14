@@ -303,6 +303,28 @@ int main(int argc, char** argv) try {
         check_fresh_process(destination.parent_path());
     }
 #endif
+    {
+        auto store = take(open_store(destination.u8string()));
+        const auto next = "new master password 123";
+        CHECK(!change_snippet_password(store, "incorrect", next));
+        CHECK(!change_snippet_password(store, password, ""));
+        CHECK(!change_snippet_password(store, password, password));
+        take(unlock_snippets(store, password));
+        take(change_snippet_password(store, password, next));
+        CHECK(take(get_snippet(store, id)).content == edited);
+    }
+    {
+        auto store = take(open_store(destination.u8string()));
+        CHECK(!unlock_snippets(store, password));
+        CHECK(!get_snippet(store, id));
+        take(unlock_snippets(store, "new master password 123"));
+        CHECK(take(get_snippet(store, id)).content == edited);
+    }
+    {
+        auto store = take(open_store(destination.u8string()));
+        take(restore_snippet_access(store, destination_keys.callbacks()));
+        CHECK(take(get_snippet(store, id)).content == edited);
+    }
     std::cout << "Migration, locked access, clipboard, and per-computer unlock passed\n";
     return 0;
 } catch (const std::exception& error) {

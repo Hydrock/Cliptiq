@@ -16,6 +16,7 @@ struct SnippetCredentials {
 
 Result<SnippetVault> snippet_vault(Store&);
 Result<void> protect_snippets(Store&, std::string_view password);
+Result<void> change_snippet_password(Store&, std::string_view current, std::string_view replacement);
 Result<void> unlock_snippets(Store&, std::string_view password);
 Result<void> restore_snippet_access(Store&, const SnippetCredentials&);
 Result<void> remember_snippet_access(Store&, const SnippetCredentials&);

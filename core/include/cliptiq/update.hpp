@@ -31,6 +31,7 @@ Result<std::int64_t> last_update_attempt(Store&);
 Result<void> save_update_attempt(Store&,std::int64_t now);
 // Whitelist-only report: no Store, file paths, identifiers, errors or user input.
 std::string local_diagnostics();
+bool newer_release_tag(std::string_view tag, std::string_view current);
 // Repository Atom data is an availability hint, never release authentication.
 Result<std::string> release_hint(const std::string& bounded_atom,const std::string& current);
 }

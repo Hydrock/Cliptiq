@@ -1,12 +1,22 @@
 #pragma once
 #include "cliptiq/update.hpp"
+#include <functional>
 namespace cliptiq {
 // UI thread only; no calls are made in smoke/isolation mode. OS providers own
-// their network/signature/install lifecycle; the base never replaces itself.
+// their network, signature and installation lifecycle.
 class NativeUpdates {
   struct State;
   std::shared_ptr<State> state_;
   Result<void> check_metadata();
+#ifdef __APPLE__
+  std::string available_tag_;
+  bool manual_ = false, successful_ = false;
+public:
+  const std::string& available_tag() const { return available_tag_; }
+  void present_result();
+  std::function<bool()> can_restart;
+  void install_update();
+#endif
 public:
   NativeUpdates();
   bool poll();

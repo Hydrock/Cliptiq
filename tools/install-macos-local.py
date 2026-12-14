@@ -79,6 +79,12 @@ def main():
     with tempfile.TemporaryDirectory(prefix='cliptiq-install-') as folder:
         staged = pathlib.Path(folder) / 'Cliptiq.app'
         run('/usr/bin/ditto', str(source), str(staged))
+        framework = staged / 'Contents/Frameworks/Sparkle.framework'
+        if framework.exists():
+            version = framework / 'Versions/B'
+            nested = [version / 'Autoupdate', version / 'Updater.app', *sorted((version / 'XPCServices').glob('*.xpc')), framework]
+            for component in nested:
+                run('/usr/bin/codesign', '--force', '--sign', args.identity, '--timestamp=none', str(component))
         run('/usr/bin/codesign', '--force', '--sign', args.identity, '--timestamp=none', str(staged))
         run('/usr/bin/codesign', '--verify', '--deep', '--strict', str(staged))
         new_requirement = requirement(staged)

@@ -20,5 +20,6 @@
 <key>SUEnableSystemProfiling</key><false/>
 <key>SUAllowsAutomaticUpdates</key><false/>
 <key>SUAutomaticallyUpdate</key><false/>
+<key>SURequireSignedFeed</key><true/>
 <key>SUVerifyUpdateBeforeExtraction</key><true/>
 </dict></plist>

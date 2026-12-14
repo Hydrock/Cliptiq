@@ -182,6 +182,36 @@ PRAGMA user_version=4;
 #endif
 }
 
+Result<void> change_snippet_password(Store& store, std::string_view current, std::string_view replacement) {
+#ifdef CLIPTIQ_SNIPPET_VAULT
+    return guarded<void>([&]() -> Result<void> {
+        auto db = store.connection();
+        if (!snippets_protected(db))
+            return Error{ErrorCode::InvalidArgument, "Enable snippet encryption first."};
+        auto info = metadata(store);
+        auto raw = snippet_crypto::unwrap_key(info.envelope, current);
+        if (!raw) return Error{raw.error().code, "The master password is incorrect or the vault is damaged"};
+        auto key = secure_key(std::move(raw.value()));
+        auto check = snippet_crypto::decrypt(*key, verifier_context, info.verifier);
+        if (!check || check.value() != verifier_text) return locked();
+        if (replacement.empty() || replacement == current)
+            return Error{ErrorCode::InvalidArgument, "Choose a different, non-empty master password."};
+        auto envelope = checked(snippet_crypto::wrap_key(*key, replacement));
+        // Compare and swap so a concurrent password change cannot be overwritten.
+        Statement update(db, "UPDATE snippet_vault SET envelope=? WHERE id=1 AND envelope=? AND verifier=?");
+        update.bind(1, envelope);
+        update.bind(2, info.envelope);
+        update.bind(3, info.verifier);
+        update.done();
+        if (sqlite3_changes(db) != 1)
+            return Error{ErrorCode::Busy, "The vault changed. Try again."};
+        return {};
+    });
+#else
+    return unsupported();
+#endif
+}
+
 Result<void> unlock_snippets(Store& store, std::string_view password) {
 #ifdef CLIPTIQ_SNIPPET_VAULT
     return guarded<void>([&]() -> Result<void> {

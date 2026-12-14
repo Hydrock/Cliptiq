@@ -57,6 +57,10 @@ int main() {try {
   CHECK(!check&&!diag); // Service commands no longer belong in the quick popup.
   CHECK(validate_menu_command(store.value(),{MenuAction::CheckUpdates,"",0}));
   CHECK(validate_menu_command(store.value(),{MenuAction::ExportDiagnostics,"",0}));
+  CHECK(newer_release_tag("v1.10.0", "1.9.8"));
+  CHECK(newer_release_tag("2.0.0", "v1.10.0"));
+  for (auto tag : {"v0.1.0", "v0.0.9", "v2.0.0-beta", "v02.0.0", "1.0.0/evil", "v1.0.0?x"})
+    CHECK(!newer_release_tag(tag, "0.1.0"));
   CHECK(release_hint("<feed><entry><link rel='alternate' href='https://github.com/Hydrock/Cliptiq/releases/tag/v0.2.0'/></entry></feed>","0.1.0").value()=="0.2.0");
   CHECK(!release_hint(std::string(131073,'x'),"0.1.0"));
   CHECK(!release_hint("<!DOCTYPE x><feed/>","0.1.0"));

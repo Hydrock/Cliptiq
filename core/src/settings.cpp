@@ -69,9 +69,13 @@ const std::vector<Spec> &specs() {
        "Unknown source: 0 reject with exclusions / 1 allow / 2 reject", "0", 0,
        2},
       {SettingsGroup::Updates, "updates_auto",
-       "Check for updates automatically", "0", 0, 1,
-       ""},
+#ifdef __APPLE__
+       "Check for updates automatically", "1", 0, 1, ""},
+      {SettingsGroup::Updates, "updates_interval", "Update interval seconds", "86400", 86400, 2592000},
+#else
+       "Check for updates automatically", "0", 0, 1, ""},
       {SettingsGroup::Updates, "updates_interval", "Update interval seconds", "604800", 86400, 2592000},
+#endif
       {SettingsGroup::Updates, "diagnostics", "Send diagnostics", "0", 0, 1,
        "Local export only; network diagnostics disabled"},
       {SettingsGroup::Beta, "plain_modifier",
@@ -585,7 +589,7 @@ std::vector<SettingField> settings_fields(const Settings &s,
     }
     if (f.key == "support") {
       f.enabled = false;
-      f.reason = "Cliptiq 0.1.0 — https://github.com/Hydrock/Cliptiq";
+      f.reason = "Cliptiq " CLIPTIQ_VERSION " — https://github.com/Hydrock/Cliptiq";
     }
     if ((f.key == "auto_paste" &&
          caps.auto_paste.status == CapabilityStatus::Unavailable) ||

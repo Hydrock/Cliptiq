@@ -56,6 +56,9 @@ public:
   std::uintptr_t native_handle() const;
   bool confirm_clear() const;
   void advanced(std::function<void(void*)>);
+#ifdef __APPLE__
+  void change_master_password(std::function<void()>);
+#endif
   void snippet_security(std::function<void()>);
 #ifdef __APPLE__
   void advanced_apply(std::function<Result<void>()>);

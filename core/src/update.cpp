@@ -50,6 +50,12 @@ bool update_due(bool automatic,std::int64_t interval,std::int64_t last,std::int6
   if(!automatic||now<=0||last<0||now<last||(interval!=86400&&interval!=604800&&interval!=2592000))return false;
   return last==0||now-last>=interval;
 }
+bool newer_release_tag(std::string_view tag, std::string_view current) {
+  if (!tag.empty() && tag.front() == 'v') tag.remove_prefix(1);
+  if (!current.empty() && current.front() == 'v') current.remove_prefix(1);
+  auto candidate = version(std::string(tag)), installed = version(std::string(current));
+  return candidate && installed && candidate.value() > installed.value();
+}
 Result<std::string> release_hint(const std::string&atom,const std::string&current){
   if(atom.size()>131072)return Error{ErrorCode::TooLarge,"Release metadata exceeds limit"};
   if(atom.find("<!")!=std::string::npos||atom.find('\0')!=std::string::npos)return Error{ErrorCode::Corrupt,"Unsupported release metadata"};
@@ -86,7 +92,7 @@ Result<void> save_update_attempt(Store&s,std::int64_t now){return detail::guarde
   detail::Statement q(s.connection(),"INSERT INTO settings(key,value) VALUES('update.last_attempt',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value");q.bind(1,std::to_string(now));q.done();return {};
 });}
 std::string local_diagnostics(){
-  return "Cliptiq diagnostics format 1\nversion=0.1.0\nplatform="
+  return "Cliptiq diagnostics format 1\nversion=" CLIPTIQ_VERSION "\nplatform="
 #ifdef _WIN32
   "windows"
 #elif defined(__APPLE__)

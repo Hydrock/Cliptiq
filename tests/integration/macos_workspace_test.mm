@@ -39,6 +39,22 @@ int main(int argc, char **argv) { @autoreleasepool { try {
   commands.push_back(std::move(c));
  });CHECK(ui.initialize());CHECK(ui.update(model));CHECK(ui.native_handles().menu==0);
  auto window=(__bridge NSWindow *)(void *)ui.native_handles().window;
+ auto tray=(__bridge NSStatusBarButton *)(void *)ui.native_handles().tray_button;
+ if (tray) {
+   CHECK([tray.image isTemplate]);
+   ui.set_update_tag("v1.2.3");
+   CHECK(![tray.image isTemplate] && [tray.toolTip containsString:@"v1.2.3"]);
+   auto bitmap = [NSBitmapImageRep imageRepWithData:tray.image.TIFFRepresentation];
+   bool blue = false;
+   for (NSInteger y = 0; y < bitmap.pixelsHigh && !blue; ++y)
+     for (NSInteger x = 0; x < bitmap.pixelsWide && !blue; ++x) {
+       auto color = [[bitmap colorAtX:x y:y] colorUsingColorSpace:NSColorSpace.sRGBColorSpace];
+       blue = color.alphaComponent > 0.5 && color.blueComponent > color.redComponent + 0.3;
+     }
+   CHECK(blue);
+   ui.set_update_tag("");
+   CHECK([tray.image isTemplate] && [tray.toolTip isEqualToString:@"Cliptiq"]);
+ }
  if(ui.status().tray_available){CHECK(!window.visible);CHECK(!find(window.contentView,@"workspace-list"));CHECK(previews==0);}
  CHECK(ui.show_workspace());CHECK(window.visible);
  auto list=(NSTableView *)find(window.contentView,@"workspace-list");CHECK(list);CHECK(list.numberOfRows==1);

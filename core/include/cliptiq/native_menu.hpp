@@ -39,6 +39,9 @@ struct NativeMenuStatus {
 };
 struct NativeMenuHandles {
   std::uintptr_t window = 0, menu = 0;
+#ifdef __APPLE__
+  std::uintptr_t tray_button = 0;
+#endif
 }; // Borrowed owner-thread handles, invalidated by update/destruction.
 class NativeMenu {
   struct State;
@@ -52,6 +55,9 @@ public:
   Result<void> initialize();
   Result<void> update(MenuModel);
   Result<void> show(const InvocationContext & = {});
+#ifdef __APPLE__
+  void set_update_tag(const std::string&);
+#endif
   Result<void> set_tray_style(TrayStyle);
   Result<void> set_options(NativeMenuOptions);
   Result<void> process_events(unsigned wait_ms = 0);

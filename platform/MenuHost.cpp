@@ -137,7 +137,7 @@ int host(int argc, char **argv) {
 #endif
     for (int i = 1; i < argc; ++i) {
       std::string arg = argv[i];
-      if (arg == "--version") { std::cout << "Cliptiq 0.1.0\n"; return 0; }
+      if (arg == "--version") { std::cout << "Cliptiq " CLIPTIQ_VERSION "\n"; return 0; }
       else if (arg == "--smoke")
         smoke = true;
 #ifdef CLIPTIQ_WITH_LIFECYCLE
@@ -150,10 +150,10 @@ int host(int argc, char **argv) {
       else if (arg == "--about") {
 #ifdef CLIPTIQ_GUI_ENTRY
         MessageBoxW(nullptr,
-                    L"Cliptiq 0.1.0\nhttps://github.com/Hydrock/Cliptiq",
+                    L"Cliptiq " CLIPTIQ_VERSION L"\nhttps://github.com/Hydrock/Cliptiq",
                     L"Cliptiq", MB_OK);
 #else
-        std::cout << "Cliptiq 0.1.0\nhttps://github.com/Hydrock/Cliptiq\n";
+        std::cout << "Cliptiq " CLIPTIQ_VERSION "\nhttps://github.com/Hydrock/Cliptiq\n";
 #endif
         return 0;
       }
@@ -615,6 +615,10 @@ int host(int argc, char **argv) {
 #if (defined(_WIN32) || defined(__APPLE__)) && defined(CLIPTIQ_WITH_LIFECYCLE) && defined(CLIPTIQ_WITH_SETTINGS)
     options.workspace_enabled = !smoke;
 #if defined(CLIPTIQ_WITH_SNIPPET_VAULT) && defined(CLIPTIQ_WITH_SETTINGS)
+#ifdef __APPLE__
+    if (snippet_security_available)
+      settings_window.change_master_password([&] { native::prompt_password_change(store); });
+#endif
     if (snippet_security_available) settings_window.snippet_security([&] {
 #ifdef CLIPTIQ_WITH_EDITOR
       auto closed = editor_window.request_close();
@@ -683,14 +687,25 @@ int host(int argc, char **argv) {
       }
 #endif
 #ifdef CLIPTIQ_WITH_UPDATES
-      else if(command.action==MenuAction::DownloadUpdates){if(!smoke){auto r=updates.open_download();if(!r)std::cerr<<r.error().message<<'\n';}}
+      else if (command.action == MenuAction::DownloadUpdates && !smoke) {
+#ifdef __APPLE__
+        if (!updates.available_tag().empty()) updates.install_update();
+        else
+#endif
+        {
+          auto result = updates.open_download();
+          if (!result) std::cerr << result.error().message << '\n';
+        }
+      }
       else if(command.action==MenuAction::CheckUpdates){
         if(!smoke){
           auto stamp=std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count();
           ok(save_update_attempt(store,stamp));
           auto r=updates.check_now();
           if(!r)std::cerr<<r.error().message<<'\n';
+#ifndef __APPLE__
           if(show_settings)show_settings();
+#endif
           settings_window.status(updates.status()+"; last attempt="+std::to_string(stamp));
         }
       }else if(command.action==MenuAction::ExportDiagnostics){
@@ -727,6 +742,15 @@ int host(int argc, char **argv) {
 #endif
     );
     ok(ui.initialize());
+#if defined(__APPLE__) && defined(CLIPTIQ_WITH_UPDATES)
+    if (!smoke) ui.set_update_tag(updates.available_tag());
+#ifdef CLIPTIQ_WITH_EDITOR
+    updates.can_restart = [&] {
+      auto closed = editor_window.request_close();
+      return closed && closed.value();
+    };
+#endif
+#endif
 #ifdef CLIPTIQ_WITH_SNIPPET_VAULT
     if (snippet_security_available) ensure_snippet_access();
 #endif
@@ -1178,7 +1202,14 @@ int host(int argc, char **argv) {
 #endif
       auto now = std::chrono::steady_clock::now();
 #ifdef CLIPTIQ_WITH_UPDATES
-      if(!smoke&&updates.poll()){settings_window.status(updates.status());refresh=true;}
+      if (!smoke && updates.poll()) {
+#ifdef __APPLE__
+        ui.set_update_tag(updates.available_tag());
+        updates.present_result();
+#endif
+        settings_window.status(updates.status());
+        refresh = true;
+      }
       if(!smoke&&now-update_polled>=std::chrono::minutes(1)){
         update_polled=now;
         auto stamp=std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count();

@@ -78,6 +78,25 @@ struct NativeMenu::State : std::enable_shared_from_this<State> {
   NSMenu *menu = nil, *tray_menu = nil;
   std::unique_ptr<macos::Workspace> workspace;
   NSStatusItem *status_item = nil;
+  NSString *update_tag = nil;
+  void update_icon() {
+    auto button = status_item.button;
+    if (!button) return;
+    auto icon = [[NSImage imageWithSystemSymbolName:@"doc.on.clipboard"
+                          accessibilityDescription:@"Cliptiq"] copy];
+    NSString *label = @"Cliptiq";
+    if (update_tag.length) {
+      auto palette = [NSImageSymbolConfiguration configurationWithPaletteColors:@[NSColor.systemBlueColor]];
+      icon = [icon imageWithSymbolConfiguration:palette];
+      [icon setTemplate:NO];
+      label = [NSString stringWithFormat:@"%@ %@", loc(@"Update to Cliptiq"), update_tag];
+    } else {
+      [icon setTemplate:YES];
+    }
+    button.image = icon;
+    button.toolTip = label;
+    [button setAccessibilityLabel:label];
+  }
   CliptiqMenuTarget *target = nil;
   std::map<unsigned, MenuItem> commands;
   unsigned next = 100;
@@ -114,7 +133,12 @@ struct NativeMenu::State : std::enable_shared_from_this<State> {
     auto keep = shared_from_this();
     if([sender.representedObject isKindOfClass:NSString.class]) {
       if(sender.tag==1)open_workspace();
-      else if(callback)callback({sender.tag==2?MenuAction::OpenSettings:MenuAction::Quit,"",model.revision});
+      else if (callback) {
+        auto action = sender.tag == 2 ? MenuAction::OpenSettings :
+                      sender.tag == 3 ? MenuAction::CheckUpdates :
+                      sender.tag == 4 ? MenuAction::DownloadUpdates : MenuAction::Quit;
+        callback({action, "", model.revision});
+      }
       return;
     }
     auto values = (NSArray *)sender.representedObject;
@@ -239,8 +263,20 @@ struct NativeMenu::State : std::enable_shared_from_this<State> {
     if(!options.workspace_enabled){popup();return;}
     if(NSApp.currentEvent.type==NSEventTypeRightMouseUp){
       tray_menu=[[NSMenu alloc] initWithTitle:@"Cliptiq"];
-      NSArray *titles=@[@"Открыть Cliptiq",@"Настройки",@"Выйти из Cliptiq"];
-      for(NSUInteger i=0;i<titles.count;++i){auto item=[[NSMenuItem alloc] initWithTitle:titles[i] action:@selector(selected:) keyEquivalent:@""];item.target=target;item.tag=i+1;item.representedObject=titles[i];[tray_menu addItem:item];}
+      auto add = [&](NSString *title, NSInteger tag) {
+        auto item = [tray_menu addItemWithTitle:title action:@selector(selected:) keyEquivalent:@""];
+        item.target = target;
+        item.tag = tag;
+        item.representedObject = title;
+      };
+      add(loc(@"Open Cliptiq"), 1);
+      add(loc(@"Settings"), 2);
+      [tray_menu addItem:NSMenuItem.separatorItem];
+      if (update_tag.length)
+        add([NSString stringWithFormat:@"%@ %@", loc(@"Update to Cliptiq"), update_tag], 4);
+      add(loc(@"Check for Updates…"), 3);
+      [tray_menu addItem:NSMenuItem.separatorItem];
+      add(loc(@"Quit Cliptiq"), 5);
       [status_item popUpStatusItemMenu:tray_menu];
     }else open_workspace();
   }
@@ -256,12 +292,7 @@ struct NativeMenu::State : std::enable_shared_from_this<State> {
     }
     status_item = [NSStatusBar.systemStatusBar
         statusItemWithLength:NSSquareStatusItemLength];
-    NSImage *icon = [NSImage imageWithSystemSymbolName:@"doc.on.clipboard"
-                              accessibilityDescription:@"Cliptiq"];
-    [icon setTemplate:YES];
-    status_item.button.image = icon;
-    status_item.button.toolTip = @"Cliptiq";
-    [status_item.button setAccessibilityLabel:@"Cliptiq"];
+    update_icon();
     if(options.workspace_enabled||options.transient_popup){status_item.menu=nil;status_item.button.target=target;status_item.button.action=@selector(trayClick:);[status_item.button sendActionOn:NSEventMaskLeftMouseUp|NSEventMaskRightMouseUp];}else status_item.menu=menu;
     status.tray_available = status_item != nil && status_item.visible;
     status.tray_reason = status.tray_available
@@ -411,6 +442,10 @@ Result<void> NativeMenu::set_options(NativeMenuOptions options) {
     return result;
   return set_tray_style(s->options.tray_style);
 }
+void NativeMenu::set_update_tag(const std::string& tag) {
+  state_->update_tag = [NSString stringWithUTF8String:tag.c_str()];
+  state_->update_icon();
+}
 Result<void> NativeMenu::set_tray_style(TrayStyle style) {
   auto s = state_;
   if (!s->thread() || static_cast<unsigned>(style) > 2)
@@ -447,6 +482,7 @@ void NativeMenu::workspace_status(const std::string &value){auto s=state_;if(s->
 NativeMenuStatus NativeMenu::status() const { return state_->status; }
 NativeMenuHandles NativeMenu::native_handles() const {
   return {reinterpret_cast<uintptr_t>((__bridge void *)state_->window),
-          reinterpret_cast<uintptr_t>((__bridge void *)state_->menu)};
+          reinterpret_cast<uintptr_t>((__bridge void *)state_->menu),
+          reinterpret_cast<uintptr_t>((__bridge void *)state_->status_item.button)};
 }
 } // namespace cliptiq
