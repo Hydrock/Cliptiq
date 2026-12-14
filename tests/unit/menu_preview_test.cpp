@@ -30,6 +30,14 @@ int main(int argc,char** argv) {
   MenuItem item;
   for(auto size:{16u,20u,24u,32u}){
     auto icon=tray_icon(size);unsigned dark=0,light=0,transparent=0;
+    auto update = tray_icon(size, true);
+    bool same_shape = true;
+    unsigned blue = 0;
+    for (size_t i = 0; i < icon.rgba.size(); i += 4) {
+      if (icon.rgba[i+3] != update.rgba[i+3]) same_shape = false;
+      if (update.rgba[i+2] > update.rgba[i] + 100) ++blue;
+    }
+    test("tray_update_preserves_shape", same_shape && blue >= 10);
     for(size_t i=0;i<icon.rgba.size();i+=4){
       if(icon.rgba[i+3]==0)++transparent;
       if(icon.rgba[i+3]>240&&icon.rgba[i]<70)++dark;

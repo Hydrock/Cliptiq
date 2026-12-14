@@ -82,17 +82,15 @@ struct NativeMenu::State : std::enable_shared_from_this<State> {
   void update_icon() {
     auto button = status_item.button;
     if (!button) return;
-    auto icon = [[NSImage imageWithSystemSymbolName:@"doc.on.clipboard"
-                          accessibilityDescription:@"Cliptiq"] copy];
-    NSString *label = @"Cliptiq";
-    if (update_tag.length) {
-      auto palette = [NSImageSymbolConfiguration configurationWithPaletteColors:@[NSColor.systemBlueColor]];
-      icon = [icon imageWithSymbolConfiguration:palette];
-      [icon setTemplate:NO];
-      label = [NSString stringWithFormat:@"%@ %@", loc(@"Update to Cliptiq"), update_tag];
-    } else {
-      [icon setTemplate:YES];
-    }
+    const bool available = update_tag.length != 0;
+    auto icon = image(tray_icon(16, available));
+    auto retina = image(tray_icon(32, available)).representations.firstObject;
+    retina.size = icon.size;
+    [icon addRepresentation:retina];
+    [icon setTemplate:NO]; // Preserve the shared paper and ink colors.
+    NSString *label = available
+        ? [NSString stringWithFormat:@"%@ %@", loc(@"Update to Cliptiq"), update_tag]
+        : @"Cliptiq";
     button.image = icon;
     button.toolTip = label;
     [button setAccessibilityLabel:label];

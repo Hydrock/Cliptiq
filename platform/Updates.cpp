@@ -26,9 +26,10 @@ Result<void> NativeUpdates::check_metadata(){
 bool NativeUpdates::poll(){
   if(!state_->work.valid()||state_->work.wait_for(std::chrono::seconds(0))!=std::future_status::ready)return false;
   auto r=state_->work.get();
+  const bool successful = r || r.error().code == ErrorCode::NotFound;
+  if (successful) available_tag_ = r ? r.value() : "";
 #ifdef __APPLE__
-  successful_ = r || r.error().code == ErrorCode::NotFound;
-  if (successful_) available_tag_ = r ? r.value() : "";
+  successful_ = successful;
 #endif
   state_->message=r?"Version "+r.value()+" advertised; authenticity not verified. Install through the signed native/package route.":r.error().message;
   return true;

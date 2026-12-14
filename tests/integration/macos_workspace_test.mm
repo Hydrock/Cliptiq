@@ -41,9 +41,26 @@ int main(int argc, char **argv) { @autoreleasepool { try {
  auto window=(__bridge NSWindow *)(void *)ui.native_handles().window;
  auto tray=(__bridge NSStatusBarButton *)(void *)ui.native_handles().tray_button;
  if (tray) {
-   CHECK([tray.image isTemplate]);
+   auto checkIcon = [&](bool available) {
+     CHECK(![tray.image isTemplate]);
+     CHECK(NSEqualSizes(tray.image.size, NSMakeSize(16,16)));
+     CHECK(tray.image.representations.count == 2);
+     for (unsigned size : {16u, 32u}) {
+       auto expected = tray_icon(size, available);
+       bool found = false;
+       for (NSBitmapImageRep *rep in tray.image.representations) {
+         if (rep.pixelsWide != size) continue;
+         CHECK(rep.pixelsHigh == size && rep.bytesPerRow == size*4);
+         CHECK(!memcmp(rep.bitmapData, expected.rgba.data(), expected.rgba.size()));
+         found = true;
+       }
+       CHECK(found);
+     }
+   };
+   checkIcon(false);
    ui.set_update_tag("v1.2.3");
-   CHECK(![tray.image isTemplate] && [tray.toolTip containsString:@"v1.2.3"]);
+   checkIcon(true);
+   CHECK([tray.toolTip containsString:@"v1.2.3"]);
    auto bitmap = [NSBitmapImageRep imageRepWithData:tray.image.TIFFRepresentation];
    bool blue = false;
    for (NSInteger y = 0; y < bitmap.pixelsHigh && !blue; ++y)
@@ -53,7 +70,8 @@ int main(int argc, char **argv) { @autoreleasepool { try {
      }
    CHECK(blue);
    ui.set_update_tag("");
-   CHECK([tray.image isTemplate] && [tray.toolTip isEqualToString:@"Cliptiq"]);
+   checkIcon(false);
+   CHECK([tray.toolTip isEqualToString:@"Cliptiq"]);
  }
  if(ui.status().tray_available){CHECK(!window.visible);CHECK(!find(window.contentView,@"workspace-list"));CHECK(previews==0);}
  CHECK(ui.show_workspace());CHECK(window.visible);

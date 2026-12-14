@@ -1,13 +1,13 @@
 #include "cliptiq/native_menu.hpp"
 #include <algorithm>
 namespace cliptiq {
-MenuImage tray_icon(unsigned size){
+MenuImage tray_icon(unsigned size, bool update_available){
   size=std::clamp(size,16u,64u);
   MenuImage icon{size,size,Bytes(size_t(size)*size*4)};
   // One clipboard silhouette with light paper and a dark outline. Both tones
   // are always present, so no theme detection or alternate asset is needed.
   for(unsigned y=0;y<size;++y)for(unsigned x=0;x<size;++x){
-    unsigned coverage=0,color=0;
+    unsigned coverage=0, paper_samples=0;
     for(unsigned sy=0;sy<4;++sy)for(unsigned sx=0;sx<4;++sx){
       double u=(x+(sx+.5)/4)*16/size,v=(y+(sy+.5)/4)*16/size;
       auto rect=[&](double l,double t,double r,double b){return u>=l&&u<r&&v>=t&&v<b;};
@@ -17,9 +17,18 @@ MenuImage tray_icon(unsigned size){
       bool paper=rect(4,4,12,14);
       bool line=rect(6,7,10,8)||rect(6,9,10,10)||rect(6,11,9,12);
       bool light=clip?rect(6,2,10,4):(paper&&!line);
-      color+=light?248:38;++coverage;
+      if (light) ++paper_samples;
+      ++coverage;
     }
-    if(coverage){auto p=(size_t(y)*size+x)*4;icon.rgba[p]=icon.rgba[p+1]=icon.rgba[p+2]=static_cast<unsigned char>(color/coverage);icon.rgba[p+3]=static_cast<unsigned char>((coverage*255+8)/16);}
+    if (!coverage) continue;
+    const auto p = (size_t(y)*size+x)*4;
+    auto channel = [&](unsigned ink) {
+      return static_cast<unsigned char>((248*paper_samples + ink*(coverage-paper_samples))/coverage);
+    };
+    icon.rgba[p] = channel(update_available ? 0 : 38);
+    icon.rgba[p+1] = channel(update_available ? 112 : 38);
+    icon.rgba[p+2] = channel(update_available ? 235 : 38);
+    icon.rgba[p+3] = static_cast<unsigned char>((coverage*255+8)/16);
   }
   return icon;
 }

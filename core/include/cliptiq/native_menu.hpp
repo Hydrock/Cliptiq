@@ -55,7 +55,7 @@ public:
   Result<void> initialize();
   Result<void> update(MenuModel);
   Result<void> show(const InvocationContext & = {});
-#ifdef __APPLE__
+#if defined(__APPLE__) || defined(_WIN32)
   void set_update_tag(const std::string&);
 #endif
   Result<void> set_tray_style(TrayStyle);
@@ -69,7 +69,7 @@ public:
 #endif
 };
 MenuImage scale_menu_image(const MenuImage &, unsigned dpi);
-MenuImage tray_icon(unsigned size=32);
+MenuImage tray_icon(unsigned size=32, bool update_available=false);
 std::optional<MenuImage> menu_preview(const MenuItem &,
                                       const NativeMenuOptions &,
                                       const MenuPreviewProvider &);

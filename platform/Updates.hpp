@@ -8,16 +8,17 @@ class NativeUpdates {
   struct State;
   std::shared_ptr<State> state_;
   Result<void> check_metadata();
-#ifdef __APPLE__
   std::string available_tag_;
+#ifdef __APPLE__
   bool manual_ = false, successful_ = false;
+#endif
 public:
   const std::string& available_tag() const { return available_tag_; }
+#ifdef __APPLE__
   void present_result();
   std::function<bool()> can_restart;
   void install_update();
 #endif
-public:
   NativeUpdates();
   bool poll();
   std::string metadata_status() const;

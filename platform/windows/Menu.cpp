@@ -74,6 +74,7 @@ struct NativeMenu::State : std::enable_shared_from_this<State> {
   HWND window = nullptr, tip = nullptr, popup_window = nullptr;
   HMENU menu = nullptr;
   HICON icon = nullptr;
+  bool update_available = false;
   HFONT font = nullptr;
   unsigned dpi = 96;
   std::vector<HBITMAP> bitmaps;
@@ -249,7 +250,10 @@ struct NativeMenu::State : std::enable_shared_from_this<State> {
       status.tray_reason = "Tray hidden; launcher visible";
       return;
     }
-    auto pixels=tray_icon(unsigned(GetSystemMetricsForDpi(SM_CXSMICON,dpi)));
+    update_tray_icon(false);
+  }
+  void update_tray_icon(bool modify) {
+    auto pixels = tray_icon(unsigned(GetSystemMetricsForDpi(SM_CXSMICON, dpi)), update_available);
     auto b = bitmap(pixels);
     Bytes mask_bits(((pixels.width+15)/16)*2*pixels.height,0);
     auto mask = CreateBitmap(pixels.width,pixels.height,1,1,mask_bits.data());
@@ -257,13 +261,26 @@ struct NativeMenu::State : std::enable_shared_from_this<State> {
     info.fIcon = TRUE;
     info.hbmColor = b;
     info.hbmMask = mask;
-    icon = CreateIconIndirect(&info);
+    auto next = CreateIconIndirect(&info);
     DeleteObject(b);
     DeleteObject(mask);
     NOTIFYICONDATAW n{};
     n.cbSize = sizeof(n);
     n.hWnd = window;
     n.uID = 1;
+    if (modify) {
+      if (!next) return;
+      n.uFlags = NIF_ICON;
+      n.hIcon = next;
+      if (Shell_NotifyIconW(NIM_MODIFY, &n)) {
+        DestroyIcon(icon);
+        icon = next;
+      } else {
+        DestroyIcon(next);
+      }
+      return;
+    }
+    icon = next;
     n.uFlags = NIF_ICON | NIF_MESSAGE | NIF_TIP;
     n.uCallbackMessage = WM_APP + 1;
     n.hIcon = icon;
@@ -594,6 +611,12 @@ Result<void> NativeMenu::set_options(NativeMenuOptions options) {
   if (!result)
     return result;
   return set_tray_style(s->options.tray_style);
+}
+void NativeMenu::set_update_tag(const std::string& tag) {
+  auto s = state_;
+  if (s->update_available == !tag.empty()) return;
+  s->update_available = !tag.empty();
+  if (s->status.tray_available) s->update_tray_icon(true);
 }
 Result<void> NativeMenu::set_tray_style(TrayStyle t) {
   auto s = state_;

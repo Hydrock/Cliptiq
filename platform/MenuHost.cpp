@@ -1203,8 +1203,10 @@ int host(int argc, char **argv) {
       auto now = std::chrono::steady_clock::now();
 #ifdef CLIPTIQ_WITH_UPDATES
       if (!smoke && updates.poll()) {
-#ifdef __APPLE__
+#if defined(__APPLE__) || defined(_WIN32)
         ui.set_update_tag(updates.available_tag());
+#endif
+#ifdef __APPLE__
         updates.present_result();
 #endif
         settings_window.status(updates.status());
