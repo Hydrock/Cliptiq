@@ -36,7 +36,7 @@ if args.variant=='ocr' and target!='macos':shutil.copytree(ROOT/'packaging/ocr/l
 if target=='macos':print(run('codesign','--force','--deep','--sign','-',payload/'Cliptiq.app'));print(run('codesign','--verify','--deep','--strict',payload/'Cliptiq.app'))
 print(run(binary,'--version'))
 cache=(build/'CMakeCache.txt').read_text(encoding='utf-8');compiler=[line for line in cache.splitlines() if line.startswith(('CMAKE_CXX_COMPILER:','CMAKE_CXX_FLAGS_MINSIZEREL:','CMAKE_MSVC_RUNTIME_LIBRARY:','CMAKE_OSX_DEPLOYMENT_TARGET:','CLIPTIQ_OCR_ENGINE:','ocr_index:'))]
-manifest={'schema_version':1,'target':target,'arch':arch,'variant':args.variant,'version':'0.1.2','source_commit':run('git','rev-parse','HEAD',cwd=ROOT).strip(),'source_dirty':bool(run('git','status','--porcelain',cwd=ROOT).strip()),'manual_acceptance':'open','release_ready':False,'signature':'ad-hoc only' if target=='macos' else 'unsigned candidate','project_license':'OPEN: no new project license selected by packaging','clean_machine_dependency_delta_bytes':None,'toolchain':{'cmake':run(cmake,'--version').splitlines()[0],'platform':platform.platform(),'configuration':compiler},'files':[],'symlinks':[],'binaries':[],'system_dependencies':[]}
+manifest={'schema_version':1,'target':target,'arch':arch,'variant':args.variant,'version':'0.1.3','source_commit':run('git','rev-parse','HEAD',cwd=ROOT).strip(),'source_dirty':bool(run('git','status','--porcelain',cwd=ROOT).strip()),'manual_acceptance':'open','release_ready':False,'signature':'ad-hoc only' if target=='macos' else 'unsigned candidate','project_license':'OPEN: no new project license selected by packaging','clean_machine_dependency_delta_bytes':None,'toolchain':{'cmake':run(cmake,'--version').splitlines()[0],'platform':platform.platform(),'configuration':compiler},'files':[],'symlinks':[],'binaries':[],'system_dependencies':[]}
 for p in sorted(payload.rglob('*')):
  if p.is_symlink():manifest['symlinks'].append(dict(path=p.relative_to(payload).as_posix(),target=os.readlink(p)))
  if p.is_file() and not p.is_symlink():
@@ -51,7 +51,7 @@ manifest_path.parent.mkdir(parents=True,exist_ok=True)
 manifest_path.write_text(json.dumps(manifest,indent=2)+'\n',encoding='utf-8')
 errors=validate_distribution(payload,manifest)
 if errors:raise RuntimeError('; '.join(errors))
-size_tool=ROOT/'tools/size-report.py';zip_path=out/f'cliptiq-0.1.2-{target}-{arch}-{args.variant}.zip'
+size_tool=ROOT/'tools/size-report.py';zip_path=out/f'cliptiq-0.1.3-{target}-{arch}-{args.variant}.zip'
 print(run(sys.executable,size_tool,'--dist',payload,'--archive',zip_path,'--baseline',ROOT/'docs/support/size-baseline.json','--output',out/'size.json'))
 packages=[]
 if target=='linux':
@@ -63,11 +63,11 @@ if target=='linux':
  metadata=out/'metadata';(metadata/'debian').mkdir(parents=True);(metadata/'debian/control').write_text('Source: cliptiq\nSection: utils\nPriority: optional\nMaintainer: Cliptiq contributors\n\nPackage: cliptiq\nArchitecture: any\nDescription: Clipboard history candidate\n')
  depends=run('dpkg-shlibdeps','-O','-e'+str(binary),cwd=metadata).strip().split('shlibs:Depends=',1)[1].splitlines()[0]
  with tempfile.TemporaryDirectory(prefix='cliptiq-deb-') as folder:
-  staging=pathlib.Path(folder);shutil.copytree(payload,staging,dirs_exist_ok=True,symlinks=True);(staging/'DEBIAN').mkdir();(staging/'DEBIAN/control').write_text(f'Package: cliptiq\nVersion: 0.1.2~t17.{manifest["source_commit"][:7]}\nArchitecture: {"amd64" if arch=="x86_64" else "arm64"}\nMaintainer: Cliptiq contributors\nSection: utils\nPriority: optional\nDepends: {depends}\nDescription: Native clipboard history ({args.variant}), unsigned CI candidate\n')
+  staging=pathlib.Path(folder);shutil.copytree(payload,staging,dirs_exist_ok=True,symlinks=True);(staging/'DEBIAN').mkdir();(staging/'DEBIAN/control').write_text(f'Package: cliptiq\nVersion: 0.1.3~t17.{manifest["source_commit"][:7]}\nArchitecture: {"amd64" if arch=="x86_64" else "arm64"}\nMaintainer: Cliptiq contributors\nSection: utils\nPriority: optional\nDepends: {depends}\nDescription: Native clipboard history ({args.variant}), unsigned CI candidate\n')
   staging.chmod(0o755);(staging/'DEBIAN').chmod(0o755);(staging/'DEBIAN/control').chmod(0o644)
   deb=out/f'cliptiq-{arch}-{args.variant}.deb';print(run('dpkg-deb','--root-owner-group','--build',staging,deb));packages.append(deb)
  rpmroot=out/'rpm';rpmroot.mkdir();spec=rpmroot/'cliptiq.spec';spec.write_text(f'''Name: cliptiq
-Version: 0.1.2
+Version: 0.1.3
 Release: 0.t17.{manifest['source_commit'][:7]}
 Summary: Native clipboard history candidate
 License: LicenseRef-Cliptiq-pending

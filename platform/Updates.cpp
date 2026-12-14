@@ -13,7 +13,7 @@ Result<void> NativeUpdates::check_metadata(){
   state_->message="Checking project release metadata (not signature verification)";
   try{state_->work=std::async(std::launch::async,[]()->Result<std::string>{try{
     auto feed = native_update_feed();
-#ifdef __APPLE__
+#if defined(__APPLE__) || defined(_WIN32)
     return feed; // The GitHub JSON provider already filtered release tags.
 #else
     if (!feed) return feed.error();
@@ -24,11 +24,14 @@ Result<void> NativeUpdates::check_metadata(){
   return {};
 }
 bool NativeUpdates::poll(){
+#ifdef _WIN32
+  if (download_.valid()) return poll_download();
+#endif
   if(!state_->work.valid()||state_->work.wait_for(std::chrono::seconds(0))!=std::future_status::ready)return false;
   auto r=state_->work.get();
   const bool successful = r || r.error().code == ErrorCode::NotFound;
   if (successful) available_tag_ = r ? r.value() : "";
-#ifdef __APPLE__
+#if defined(__APPLE__) || defined(_WIN32)
   successful_ = successful;
 #endif
   state_->message=r?"Version "+r.value()+" advertised; authenticity not verified. Install through the signed native/package route.":r.error().message;

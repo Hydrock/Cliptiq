@@ -69,7 +69,7 @@ const std::vector<Spec> &specs() {
        "Unknown source: 0 reject with exclusions / 1 allow / 2 reject", "0", 0,
        2},
       {SettingsGroup::Updates, "updates_auto",
-#ifdef __APPLE__
+#if defined(__APPLE__) || defined(_WIN32)
        "Check for updates automatically", "1", 0, 1, ""},
       {SettingsGroup::Updates, "updates_interval", "Update interval seconds", "86400", 86400, 2592000},
 #else
@@ -174,7 +174,7 @@ std::string setting_description(const std::string &key) {
     {"remote_macos", "Skip copies received from another Apple device through Universal Clipboard."},
     {"excluded", "Do not save copies from these apps. Enter one application identifier per line."},
     {"unknown_source", "Choose whether to save a copy when Cliptiq cannot identify the app it came from."},
-    {"updates_auto", "Check for new releases on a schedule. On Windows, this does not automatically download or install them."},
+    {"updates_auto", "Check for new releases on a schedule. Confirm before downloading and installing an update."},
     {"updates_interval", "How often to check for a new version when automatic checks are enabled."},
     {"diagnostics", "Network diagnostics are disabled. Diagnostic information can only be exported locally."},
     {"plain_modifier", "Hold this key when selecting a quick-menu item to paste plain text without formatting."},

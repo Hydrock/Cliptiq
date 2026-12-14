@@ -1,4 +1,6 @@
 {
+  "Could not download or verify the update. Try again later.": "Could not download or verify the update. Try again later.",
+  "Could not install the update.": "Could not install the update.",
   "Update": "Update",
   "The download does not match the selected release.": "The download does not match the selected release.",
   "Cliptiq will download the update from GitHub, install it and restart.": "Cliptiq will download the update from GitHub, install it and restart.",
@@ -215,7 +217,7 @@
   "Skip copies received from another Apple device through Universal Clipboard.": "Skip copies received from another Apple device through Universal Clipboard.",
   "Do not save copies from these apps. Enter one application identifier per line.": "Do not save copies from these apps. Enter one application identifier per line.",
   "Choose whether to save a copy when Cliptiq cannot identify the app it came from.": "Choose whether to save a copy when Cliptiq cannot identify the app it came from.",
-  "Check for new releases on a schedule. On Windows, this does not automatically download or install them.": "Check for new releases on a schedule. On Windows, this does not automatically download or install them.",
+  "Check for new releases on a schedule. Confirm before downloading and installing an update.": "Check for new releases on a schedule. Confirm before downloading and installing an update.",
   "How often to check for a new version when automatic checks are enabled.": "How often to check for a new version when automatic checks are enabled.",
   "Network diagnostics are disabled. Diagnostic information can only be exported locally.": "Network diagnostics are disabled. Diagnostic information can only be exported locally.",
   "Hold this key when selecting a quick-menu item to paste plain text without formatting.": "Hold this key when selecting a quick-menu item to paste plain text without formatting.",

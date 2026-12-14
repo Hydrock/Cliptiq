@@ -1,4 +1,6 @@
 {
+  "Could not download or verify the update. Try again later.": "Не удалось загрузить обновление или проверить подпись. Повторите попытку позже.",
+  "Could not install the update.": "Не удалось установить обновление.",
   "Update": "Обновить",
   "The download does not match the selected release.": "Загружаемый файл не соответствует выбранному релизу.",
   "Cliptiq will download the update from GitHub, install it and restart.": "Cliptiq скачает обновление с GitHub, установит его и перезапустится.",
@@ -215,7 +217,7 @@
   "Skip copies received from another Apple device through Universal Clipboard.": "Не сохранять копии, полученные с другого устройства Apple через универсальный буфер обмена.",
   "Do not save copies from these apps. Enter one application identifier per line.": "Не сохранять копии из указанных приложений. Введите по одному идентификатору приложения в каждой строке.",
   "Choose whether to save a copy when Cliptiq cannot identify the app it came from.": "Что делать с копией, если Cliptiq не удалось определить, из какого приложения она пришла.",
-  "Check for new releases on a schedule. On Windows, this does not automatically download or install them.": "Проверять наличие новых версий по расписанию. В Windows эта настройка не включает автоматическую загрузку и установку.",
+  "Check for new releases on a schedule. Confirm before downloading and installing an update.": "Проверять наличие новых версий по расписанию. Перед загрузкой и установкой обновления Cliptiq запросит подтверждение.",
   "How often to check for a new version when automatic checks are enabled.": "Как часто искать новую версию, если включена автоматическая проверка.",
   "Network diagnostics are disabled. Diagnostic information can only be exported locally.": "Отправка диагностики по сети отключена. Диагностическую информацию можно только сохранить локально.",
   "Hold this key when selecting a quick-menu item to paste plain text without formatting.": "Удерживайте эту клавишу при выборе пункта быстрого меню, чтобы вставить текст без оформления.",

@@ -18,7 +18,7 @@ Result<std::string> native_update_feed(){
   g_object_unref(client);
   if(!connection){if(error)g_error_free(error);return Error{ErrorCode::Io,"Release check offline, TLS unavailable or timed out"};}
   auto started=std::chrono::steady_clock::now();
-  const char request[]="GET /Hydrock/Cliptiq/releases.atom HTTP/1.0\r\nHost: github.com\r\nUser-Agent: Cliptiq/0.1.2\r\nAccept: application/atom+xml\r\nConnection: close\r\n\r\n";
+  const char request[]="GET /Hydrock/Cliptiq/releases.atom HTTP/1.0\r\nHost: github.com\r\nUser-Agent: Cliptiq/0.1.3\r\nAccept: application/atom+xml\r\nConnection: close\r\n\r\n";
   bool good=g_output_stream_write_all(g_io_stream_get_output_stream(G_IO_STREAM(connection)),request,sizeof(request)-1,nullptr,deadline.cancel,&error);
   std::string response;char block[4096];
   while(good){

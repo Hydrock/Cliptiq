@@ -1,6 +1,10 @@
 #pragma once
 #include "cliptiq/update.hpp"
 #include <functional>
+#ifdef _WIN32
+#include <future>
+#include "windows/UpdateInstaller.hpp"
+#endif
 namespace cliptiq {
 // UI thread only; no calls are made in smoke/isolation mode. OS providers own
 // their network, signature and installation lifecycle.
@@ -9,12 +13,20 @@ class NativeUpdates {
   std::shared_ptr<State> state_;
   Result<void> check_metadata();
   std::string available_tag_;
-#ifdef __APPLE__
+#if defined(__APPLE__) || defined(_WIN32)
   bool manual_ = false, successful_ = false;
 #endif
+#ifdef _WIN32
+  std::future<Result<windows_update::Pending>> download_;
+  bool poll_download();
+#endif
 public:
+#ifdef _WIN32
+  std::function<void()> quit_for_update;
+  static int finish_update(int host_result);
+#endif
   const std::string& available_tag() const { return available_tag_; }
-#ifdef __APPLE__
+#if defined(__APPLE__) || defined(_WIN32)
   void present_result();
   std::function<bool()> can_restart;
   void install_update();

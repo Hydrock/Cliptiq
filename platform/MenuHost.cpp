@@ -688,7 +688,7 @@ int host(int argc, char **argv) {
 #endif
 #ifdef CLIPTIQ_WITH_UPDATES
       else if (command.action == MenuAction::DownloadUpdates && !smoke) {
-#ifdef __APPLE__
+#if defined(__APPLE__) || defined(_WIN32)
         if (!updates.available_tag().empty()) updates.install_update();
         else
 #endif
@@ -703,7 +703,7 @@ int host(int argc, char **argv) {
           ok(save_update_attempt(store,stamp));
           auto r=updates.check_now();
           if(!r)std::cerr<<r.error().message<<'\n';
-#ifndef __APPLE__
+#if !defined(__APPLE__) && !defined(_WIN32)
           if(show_settings)show_settings();
 #endif
           settings_window.status(updates.status()+"; last attempt="+std::to_string(stamp));
@@ -742,8 +742,11 @@ int host(int argc, char **argv) {
 #endif
     );
     ok(ui.initialize());
-#if defined(__APPLE__) && defined(CLIPTIQ_WITH_UPDATES)
+#if (defined(__APPLE__) || defined(_WIN32)) && defined(CLIPTIQ_WITH_UPDATES)
     if (!smoke) ui.set_update_tag(updates.available_tag());
+#ifdef CLIPTIQ_GUI_ENTRY
+    updates.quit_for_update = [&] { quit = true; };
+#endif
 #ifdef CLIPTIQ_WITH_EDITOR
     updates.can_restart = [&] {
       auto closed = editor_window.request_close();
@@ -1205,8 +1208,6 @@ int host(int argc, char **argv) {
       if (!smoke && updates.poll()) {
 #if defined(__APPLE__) || defined(_WIN32)
         ui.set_update_tag(updates.available_tag());
-#endif
-#ifdef __APPLE__
         updates.present_result();
 #endif
         settings_window.status(updates.status());
@@ -1312,7 +1313,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
   std::vector<char *> pointers;
   for (auto &arg : args)
     pointers.push_back(arg.data());
-  return host(count, pointers.data());
+  return NativeUpdates::finish_update(host(count, pointers.data()));
 }
 #else
 int main(int argc, char **argv) {

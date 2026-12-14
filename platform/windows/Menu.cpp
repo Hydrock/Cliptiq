@@ -327,6 +327,8 @@ struct NativeMenu::State : std::enable_shared_from_this<State> {
     if(!context)return;
     AppendMenuW(context,MF_STRING,1,lw(L"Open Cliptiq"));
     AppendMenuW(context,MF_STRING,2,lw(L"Settings"));
+    AppendMenuW(context,MF_STRING,4,lw(L"Check for Updates…"));
+    if(update_available) AppendMenuW(context,MF_STRING,5,lw(L"Update"));
     AppendMenuW(context,MF_STRING,3,lw(L"Quit"));
     POINT point{};GetCursorPos(&point);
     auto previous=GetForegroundWindow();
@@ -340,9 +342,10 @@ struct NativeMenu::State : std::enable_shared_from_this<State> {
     PostMessageW(popup_window,WM_NULL,0,0);
     DestroyMenu(context);
     if(id==1){open_workspace();ShowWindow(window,SW_SHOWNORMAL);SetForegroundWindow(window);status.launcher_visible=true;}
-    else if((id==2||id==3) && callback){
+    else if(id>=2 && id<=5 && callback){
       auto cb=callback;
-      cb({id==2?MenuAction::OpenSettings:MenuAction::Quit,"",model.revision});
+      cb({id==2?MenuAction::OpenSettings:id==4?MenuAction::CheckUpdates:
+          id==5?MenuAction::DownloadUpdates:MenuAction::Quit,"",model.revision});
     }
   }
   void popup(const InvocationContext &ctx = {}) {
