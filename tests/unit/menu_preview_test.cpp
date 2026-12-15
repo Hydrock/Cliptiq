@@ -4,18 +4,18 @@
 using namespace cliptiq;
 int main(int argc,char** argv) {
   if(argc==3&&std::string(argv[1])=="--tray-rgba"){
-    auto icon=tray_icon(64);std::ofstream out(argv[2],std::ios::binary);
+    auto icon=paperclip_icon(64,false);std::ofstream out(argv[2],std::ios::binary);
     out.write(reinterpret_cast<const char*>(icon.rgba.data()),icon.rgba.size());
     return out?0:1;
   }
   if(argc==3&&std::string(argv[1])=="--tray-sheet"){
     std::ofstream out(argv[2],std::ios::binary);out<<"P6\n320 240\n255\n";
     for(unsigned y=0;y<240;++y){
-      auto size=y<80?16u:y<160?24u:32u;auto icon=tray_icon(size);
+      auto size=y<80?16u:y<160?24u:32u;auto icon=paperclip_icon(size,false);auto white=paperclip_icon(size,false,true);
       for(unsigned x=0;x<320;++x){
         unsigned bg=x<160?248:27;int ix=(int(x%160)-int(160-size*2)/2)/2,iy=(int(y%80)-int(80-size*2)/2)/2;
         unsigned a=0,c=0;
-        if(ix>=0&&iy>=0&&ix<int(size)&&iy<int(size)){auto p=(size_t(iy)*size+ix)*4;a=icon.rgba[p+3];c=icon.rgba[p];}
+        if(ix>=0&&iy>=0&&ix<int(size)&&iy<int(size)){auto p=(size_t(iy)*size+ix)*4;a=icon.rgba[p+3];c=(x<160?icon:white).rgba[p];}
         char value=static_cast<char>((c*a+bg*(255-a))/255);out.write(&value,1);out.write(&value,1);out.write(&value,1);
       }
     }
@@ -28,7 +28,21 @@ int main(int argc,char** argv) {
       ++fails;
   };
   MenuItem item;
-  for(auto size:{16u,20u,24u,32u}){
+  for(auto size:{16u,20u,24u,32u,64u}){
+    const auto black = paperclip_icon(size, false);
+    const auto white = paperclip_icon(size, false, true);
+    const auto blueIcon = paperclip_icon(size, true);
+    bool consistent = true;
+    unsigned visible = 0;
+    for (size_t i = 0; i < black.rgba.size(); i += 4) {
+      const auto alpha = black.rgba[i+3];
+      if (alpha != white.rgba[i+3] || alpha != blueIcon.rgba[i+3]) consistent = false;
+      if (!alpha) continue;
+      ++visible;
+      if (black.rgba[i] > 50 || white.rgba[i] < 230 ||
+          blueIcon.rgba[i+2] < blueIcon.rgba[i]+150) consistent = false;
+    }
+    test("paperclip_theme_and_update", consistent && visible > size*size/5 && visible < size*size*3/4);
     auto icon=tray_icon(size);unsigned dark=0,light=0,transparent=0;
     auto update = tray_icon(size, true);
     bool same_shape = true;

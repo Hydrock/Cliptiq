@@ -24,12 +24,12 @@ Cliptiq — менеджер буфера обмена для **Windows и macOS
 
 [Все релизы Cliptiq на GitHub](https://github.com/Hydrock/Cliptiq/releases)
 
-| Система | Скачать версию 0.1.4 | Как запустить |
+| Система | Скачать | Как запустить |
 | --- | --- | --- |
-| Windows x64 | [Скачать EXE](https://github.com/Hydrock/Cliptiq/releases/download/v0.1.4/Cliptiq-0.1.4-Windows-x64.exe) | Переименуйте файл в `Cliptiq.exe`, поместите его в папку `%LOCALAPPDATA%\Programs\Cliptiq` и запустите. Если папки нет, создайте её. |
-| macOS 13 и новее, Apple Silicon | [Скачать ZIP](https://github.com/Hydrock/Cliptiq/releases/download/v0.1.4/Cliptiq-0.1.4-macOS-arm64.zip) | Распакуйте архив, перенесите Cliptiq в «Программы» и откройте приложение. |
+| Windows x64 | [Скачать EXE 0.1.4](https://github.com/Hydrock/Cliptiq/releases/download/v0.1.4/Cliptiq-0.1.4-Windows-x64.exe) | Переименуйте файл в `Cliptiq.exe`, поместите его в папку `%LOCALAPPDATA%\Programs\Cliptiq` и запустите. Если папки нет, создайте её. |
+| macOS 13 и новее, Apple Silicon | [Скачать ZIP 0.1.5](https://github.com/Hydrock/Cliptiq/releases/download/v0.1.5/Cliptiq-0.1.5-macOS-arm64.zip) | Распакуйте архив, перенесите Cliptiq в «Программы» и откройте приложение. |
 
-В [выпуске 0.1.4](https://github.com/Hydrock/Cliptiq/releases/tag/v0.1.4) файл для Windows распространяется без подписи издателя, а тестовая сборка для Mac — без проверки Apple. Система может заблокировать запуск. Не отключайте защиту ради установки.
+Файл для Windows распространяется без подписи издателя, а тестовая сборка для Mac — без проверки Apple. Система может заблокировать запуск. Не отключайте защиту ради установки.
 
 Для Linux и Mac с процессором Intel готовых сборок в этом выпуске нет.
 

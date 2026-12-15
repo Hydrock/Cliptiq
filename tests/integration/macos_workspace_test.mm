@@ -42,11 +42,11 @@ int main(int argc, char **argv) { @autoreleasepool { try {
  auto tray=(__bridge NSStatusBarButton *)(void *)ui.native_handles().tray_button;
  if (tray) {
    auto checkIcon = [&](bool available) {
-     CHECK(![tray.image isTemplate]);
+     CHECK([tray.image isTemplate] == !available);
      CHECK(NSEqualSizes(tray.image.size, NSMakeSize(16,16)));
      CHECK(tray.image.representations.count == 2);
      for (unsigned size : {16u, 32u}) {
-       auto expected = tray_icon(size, available);
+       auto expected = paperclip_icon(size, available);
        bool found = false;
        for (NSBitmapImageRep *rep in tray.image.representations) {
          if (rep.pixelsWide != size) continue;

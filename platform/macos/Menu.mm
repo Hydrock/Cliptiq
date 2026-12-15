@@ -83,11 +83,11 @@ struct NativeMenu::State : std::enable_shared_from_this<State> {
     auto button = status_item.button;
     if (!button) return;
     const bool available = update_tag.length != 0;
-    auto icon = image(tray_icon(16, available));
-    auto retina = image(tray_icon(32, available)).representations.firstObject;
+    auto icon = image(paperclip_icon(16, available));
+    auto retina = image(paperclip_icon(32, available)).representations.firstObject;
     retina.size = icon.size;
     [icon addRepresentation:retina];
-    [icon setTemplate:NO]; // Preserve the shared paper and ink colors.
+    [icon setTemplate:!available]; // AppKit adapts the wire to the menu bar background.
     NSString *label = available
         ? [NSString stringWithFormat:@"%@ %@", loc(@"Update to Cliptiq"), update_tag]
         : @"Cliptiq";

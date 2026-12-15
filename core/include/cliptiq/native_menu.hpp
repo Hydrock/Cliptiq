@@ -70,6 +70,7 @@ public:
 };
 MenuImage scale_menu_image(const MenuImage &, unsigned dpi);
 MenuImage tray_icon(unsigned size=32, bool update_available=false);
+MenuImage paperclip_icon(unsigned size, bool update_available, bool dark_background=false);
 std::optional<MenuImage> menu_preview(const MenuItem &,
                                       const NativeMenuOptions &,
                                       const MenuPreviewProvider &);

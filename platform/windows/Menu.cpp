@@ -253,7 +253,12 @@ struct NativeMenu::State : std::enable_shared_from_this<State> {
     update_tray_icon(false);
   }
   void update_tray_icon(bool modify) {
-    auto pixels = tray_icon(unsigned(GetSystemMetricsForDpi(SM_CXSMICON, dpi)), update_available);
+    DWORD light = 0, bytes = sizeof(light);
+    RegGetValueW(HKEY_CURRENT_USER,
+                 L"Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize",
+                 L"SystemUsesLightTheme", RRF_RT_REG_DWORD, nullptr, &light, &bytes);
+    auto pixels = paperclip_icon(unsigned(GetSystemMetricsForDpi(SM_CXSMICON, dpi)),
+                                 update_available, light == 0);
     auto b = bitmap(pixels);
     Bytes mask_bits(((pixels.width+15)/16)*2*pixels.height,0);
     auto mask = CreateBitmap(pixels.width,pixels.height,1,1,mask_bits.data());
@@ -487,6 +492,7 @@ struct NativeMenu::State : std::enable_shared_from_this<State> {
                      rect->right - rect->left, rect->bottom - rect->top,
                      SWP_NOZORDER | SWP_NOACTIVATE);
         s->layout();
+        if (s->status.tray_available) s->update_tray_icon(true);
         if(restore_workspace)s->open_workspace();
         if(s->options.transient_popup)s->release_popup();else s->rebuild();
         return 0;

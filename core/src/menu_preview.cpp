@@ -1,6 +1,54 @@
 #include "cliptiq/native_menu.hpp"
 #include <algorithm>
+#include <cmath>
 namespace cliptiq {
+namespace {
+// In the wire's coordinate system each bend is a semicircle between
+// parallel runs. The two free ends have round caps.
+bool on_paperclip(double x, double y) {
+  constexpr double radius = 1.2;
+  auto run = [&](double left, double right, double height) {
+    const double dx = x - std::clamp(x, left, right), dy = y - height;
+    return dx * dx + dy * dy <= radius * radius;
+  };
+  auto bend = [&](double cx, double cy, double r) {
+    const double dx = x - cx, dy = y - cy;
+    const double d = dx * dx + dy * dy;
+    return d >= (r-radius)*(r-radius) && d <= (r+radius)*(r+radius);
+  };
+  return run(-5, 4, 6) || (x < -5 && bend(-5, 0, 6)) ||
+         run(-5, 7, -6) || (x > 7 && bend(7, -2, 4)) ||
+         run(-4, 7, 2) || (x < -4 && bend(-4, 0, 2)) || run(-4, 5, -2);
+}
+} // namespace
+
+MenuImage paperclip_icon(unsigned size, bool update_available, bool dark_background) {
+  size = std::clamp(size, 16u, 64u);
+  MenuImage icon{size, size, Bytes(size_t(size)*size*4)};
+  const unsigned ink = dark_background ? 248 : 32;
+  constexpr unsigned samples = 4;
+  constexpr double diagonal = 0.7071067811865476;
+  for (unsigned y = 0; y < size; ++y) {
+    for (unsigned x = 0; x < size; ++x) {
+      unsigned coverage = 0;
+      for (unsigned sy = 0; sy < samples; ++sy) {
+        for (unsigned sx = 0; sx < samples; ++sx) {
+          const double u = (x + (sx + 0.5)/samples)*24/size - 12;
+          const double v = (y + (sy + 0.5)/samples)*24/size - 12.4;
+          coverage += on_paperclip((u-v)*diagonal, (u+v)*diagonal);
+        }
+      }
+      if (!coverage) continue;
+      const auto p = (size_t(y)*size+x)*4;
+      icon.rgba[p] = update_available ? 22 : ink;
+      icon.rgba[p+1] = update_available ? 121 : ink;
+      icon.rgba[p+2] = update_available ? 245 : ink;
+      icon.rgba[p+3] = static_cast<unsigned char>((coverage*255+8)/16);
+    }
+  }
+  return icon;
+}
+
 MenuImage tray_icon(unsigned size, bool update_available){
   size=std::clamp(size,16u,64u);
   MenuImage icon{size,size,Bytes(size_t(size)*size*4)};
