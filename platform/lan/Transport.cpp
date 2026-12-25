@@ -476,8 +476,6 @@ struct Transport::Impl {
         {
           std::lock_guard<std::mutex> l(mutex);
           work.swap(jobs);
-          event.swap(pending);
-          eventBudget.swap(pendingBudget);
         }
         for (auto &f : work) {
           if (!running)
@@ -489,6 +487,13 @@ struct Transport::Impl {
         expire_publications();
         if (callbacks.tick)
           callbacks.tick();
+        // A capture can publish from a job or tick. Bind it to the current
+        // live peers before servicing sockets that may replace a connection.
+        {
+          std::lock_guard<std::mutex> l(mutex);
+          event.swap(pending);
+          eventBudget.swap(pendingBudget);
+        }
         if (event) {
           const auto expires = Clock::now() + std::chrono::seconds(10);
           for (auto &c : connections)

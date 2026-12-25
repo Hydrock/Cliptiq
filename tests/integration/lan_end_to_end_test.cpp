@@ -44,12 +44,21 @@ struct Device {
  auto native=take(lan::native_snapshot(e,CapturePlatform::X11));
 #endif
  token="local-"+lan::new_id();auto id=take(ingest(*store,std::move(native),{},std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count()));CHECK(id);service->captured(*id);}
+ // Stored identity alone can predate a reconnect. Check the sender's
+ // live links before publishing a new event (offline events never replay).
+ bool connected_to_all(){
+  auto peers=take(service->config()).peers;
+  auto status=service->peer_statuses();
+  return !peers.empty() && std::all_of(peers.begin(),peers.end(),[&](const auto& p){
+   return !p.remote_device_id.empty() && status[p.id]=="Connected (TLS 1.3)";
+  });
+ }
  size_t count(){return take(list_history(*store,SortOrder::LastUsed,1000)).size();}
 };
 int main(){try{Device a,b;while(a.port==b.port)b.port=free_port();CHECK(!a.service->running()&&!b.service->running());a.configure("A",b.port);b.configure("B",a.port);
  std::string stage="connect";
  auto pump=[&](auto predicate){auto deadline=std::chrono::steady_clock::now()+std::chrono::seconds(12);while(!predicate()){a.service->poll();b.service->poll();if(std::chrono::steady_clock::now()>=deadline)throw std::runtime_error(stage+" A="+a.service->status()+" B="+b.service->status()+" counts="+std::to_string(a.count())+","+std::to_string(b.count())+" writes="+std::to_string(a.writes.size())+","+std::to_string(b.writes.size()));std::this_thread::sleep_for(std::chrono::milliseconds(2));}};
- pump([&]{return a.service->status().find("Connected")!=std::string::npos&&b.service->status().find("Connected")!=std::string::npos;});
+ pump([&]{return a.connected_to_all()&&b.connected_to_all();});
  stage="text";std::string text="  Cross-platform clipboard\nwith whitespace  ";a.send({{0,"portable","text/plain",CanonicalKind::Text,Bytes(text.begin(),text.end())}});pump([&]{return b.count()==1&&b.writes.size()==1;});
  auto first=take(list_history(*b.store))[0].id;CHECK(take(lan::entry_origin(*b.store,first))=="A");auto snapshot=take(load_snapshot(*b.store,first));CHECK(snapshot.representations[0].platform!="portable");
  b.service->captured(first);for(int i=0;i<100;++i){a.service->poll();b.service->poll();std::this_thread::sleep_for(std::chrono::milliseconds(2));}CHECK(a.count()==1);
@@ -110,8 +119,9 @@ int main(){try{Device a,b;while(a.port==b.port)b.port=free_port();CHECK(!a.servi
  // after handshake. Wait on the durable HELLO identity bindings instead of
  // requiring all six temporary "Connected" labels in the same poll.
  auto paired=[](Device& device){auto cfg=take(device.service->config());return cfg.peers.size()==2&&std::all_of(cfg.peers.begin(),cfg.peers.end(),[](const lan::Peer& peer){return !peer.remote_device_id.empty();});};
- auto mesh=[&](auto predicate){auto deadline=std::chrono::steady_clock::now()+std::chrono::seconds(15);while(!predicate()){a.service->poll();b.service->poll();c.service->poll();if(std::chrono::steady_clock::now()>=deadline)throw std::runtime_error(stage+" A="+a.service->status()+" B="+b.service->status()+" C="+c.service->status());std::this_thread::sleep_for(std::chrono::milliseconds(2));}};
- mesh([&]{return paired(a)&&paired(b)&&paired(c);});
+ auto mesh=[&](auto predicate){auto deadline=std::chrono::steady_clock::now()+std::chrono::seconds(15);while(!predicate()){a.service->poll();b.service->poll();c.service->poll();if(std::chrono::steady_clock::now()>=deadline)throw std::runtime_error(stage+" A="+a.service->status()+" B="+b.service->status()+" C="+c.service->status()+" history="+std::to_string(a.count())+","+std::to_string(b.count())+" writes="+std::to_string(a.writes.size())+","+std::to_string(b.writes.size()));std::this_thread::sleep_for(std::chrono::milliseconds(2));}};
+ mesh([&]{return paired(a)&&paired(b)&&paired(c)&&c.connected_to_all();});
+ stage="three device delivery";
  auto an=a.count(),bn=b.count();std::string third="copy from C";c.send({{0,"portable","text/plain",CanonicalKind::Text,Bytes(third.begin(),third.end())}});
  mesh([&]{return a.count()==an+1&&b.count()==bn+1&&a.writes.size()==2;});
  CHECK(take(lan::entry_origin(*a.store,take(list_history(*a.store))[0].id))=="C");CHECK(c.count()==1);CHECK(b.writes.size()==1);

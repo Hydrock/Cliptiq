@@ -99,11 +99,16 @@ int run() {
     auto navigation = GetDlgItem(window, 200);
     CHECK(SendMessageW(navigation, LB_GETCOUNT, 0, 0) == 9);
     CHECK(SendMessageW(navigation, LB_GETCURSEL, 0, 0) == 0);
-    // A test runner can override the process's first ShowWindow via STARTUPINFO.
-    ShowWindow(window, SW_SHOWNOACTIVATE);
-    CHECK(ui.process_events());
-    CHECK(IsWindowVisible(window));
-    CHECK(IsWindowVisible(child(window, 1000)));
+    // The private test station has no visible desktop. Inspect visibility
+    // within the settings tree, independent of the station's window.
+    auto shown = [window](HWND control) {
+      if (!control || !IsChild(window, control)) return false;
+      for (auto w = control; w != window; w = GetParent(w))
+        if (!w || !(GetWindowLongPtrW(w, GWL_STYLE) & WS_VISIBLE)) return false;
+      return true;
+    };
+    CHECK(shown(navigation));
+    CHECK(shown(child(window, 1000)));
     RECT rail{}, first{};
     GetWindowRect(navigation, &rail);
     GetWindowRect(child(window, 1000), &first);
@@ -124,8 +129,8 @@ int run() {
       ++index;
     CHECK(SendMessageW(navigation, LB_SETCURSEL, 4, 0) == 4);
     SendMessageW(window, WM_COMMAND, MAKEWPARAM(200, LBN_SELCHANGE), reinterpret_cast<LPARAM>(navigation));
-    CHECK(!IsWindowVisible(child(window, 1000)));
-    CHECK(IsWindowVisible(child(window, 1000 + index)));
+    CHECK(!shown(child(window, 1000)));
+    CHECK(shown(child(window, 1000 + index)));
     SetFocus(child(window, 1000 + index));
     auto shortcut = child(window, 1000 + index);
     BYTE old_keys[256], keys[256]{};

@@ -161,13 +161,13 @@ int main() {
     auto retained = std::make_shared<Bytes>(Bytes{1, 2, 3});
     a.publish(retained);
     require(wait([&] { return arrivals == 1; }), "TLS delivery failed");
-    std::this_thread::sleep_for(50ms);
+    require(wait([&] { return a.ready_to_publish(); }), "first ACK missing");
     // Retaining the caller's shared_ptr must not consume transport queue
     // budget.
     a.publish(retained);
     require(wait([&] { return arrivals == 2; }),
             "retained payload blocked publish");
-    std::this_thread::sleep_for(50ms);
+    require(wait([&] { return a.ready_to_publish(); }), "second ACK missing");
     expectedSize = 1024 * 1024;
     a.publish(std::make_shared<Bytes>(expectedSize.load(), 7));
     require(wait([&] { return arrivals == 3; }, 6000),
