@@ -123,12 +123,29 @@ int main(){try{Device a,b;while(a.port==b.port)b.port=free_port();CHECK(!a.servi
  lan::Peer cpa;cpa.id=lan::new_id();cpa.name="A";cpa.host="localhost";cpa.port=a.port;
  lan::Peer cpb=cpa;cpb.id=lan::new_id();cpb.name="B";cpb.port=b.port;cc.device_name="C";cc.port=c.port;cc.peers={cpa,cpb};
  ok(a.service->save(ca,{{ac.id,std::string(64,'b')}}));ok(b.service->save(cb,{{bc.id,std::string(64,'c')}}));ok(c.service->save(cc,{{cpa.id,std::string(64,'b')},{cpb.id,std::string(64,'c')}}));
- // Receiving a queued event can replace the peer's UI status immediately
- // after handshake. Wait on the durable HELLO identity bindings instead of
- // requiring all six temporary "Connected" labels in the same poll.
- auto paired=[](Device& device){auto cfg=take(device.service->config());return cfg.peers.size()==2&&std::all_of(cfg.peers.begin(),cfg.peers.end(),[](const lan::Peer& peer){return !peer.remote_device_id.empty();});};
+ // Both sides dial on startup. A HELLO can belong to a socket that
+ // loses duplicate arbitration. Watch both ends of C's links continuously
+ // before the first capture, which is intentionally never sent offline.
+ auto linked=[](Device& device,const std::string& peer){
+  auto status=device.service->peer_statuses();
+  return status[peer]=="Connected (TLS 1.3)";
+ };
  auto mesh=[&](auto predicate){auto deadline=std::chrono::steady_clock::now()+std::chrono::seconds(15);while(!predicate()){a.service->poll();b.service->poll();c.service->poll();if(std::chrono::steady_clock::now()>=deadline)throw std::runtime_error(stage+" A="+a.service->status()+" B="+b.service->status()+" C="+c.service->status()+" history="+std::to_string(a.count())+","+std::to_string(b.count())+" writes="+std::to_string(a.writes.size())+","+std::to_string(b.writes.size()));std::this_thread::sleep_for(std::chrono::milliseconds(2));}};
- mesh([&]{return paired(a)&&paired(b)&&paired(c)&&c.connected_to_all();});
+ auto stable_since=std::chrono::steady_clock::now();
+ mesh([&]{
+  auto now=std::chrono::steady_clock::now();
+  if(!linked(a,ac.id)||!linked(b,bc.id)||!linked(c,cpa.id)||!linked(c,cpb.id)){
+   stable_since=now;
+   return false;
+  }
+  if(now-stable_since<std::chrono::milliseconds(500))return false;
+  for(auto device:{&a,&b,&c}){
+   auto peers=take(device->service->config()).peers;
+   if(peers.size()!=2)return false;
+   for(const auto& peer:peers)if(peer.remote_device_id.empty())return false;
+  }
+  return true;
+ });
  stage="three device delivery";
  auto an=a.count(),bn=b.count();std::string third="copy from C";c.send({{0,"portable","text/plain",CanonicalKind::Text,Bytes(third.begin(),third.end())}});
  mesh([&]{return a.count()==an+1&&b.count()==bn+1&&a.writes.size()==2;});
