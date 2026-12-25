@@ -63,7 +63,15 @@ int main(){try{Device a,b;while(a.port==b.port)b.port=free_port();CHECK(!a.servi
  auto first=take(list_history(*b.store))[0].id;CHECK(take(lan::entry_origin(*b.store,first))=="A");auto snapshot=take(load_snapshot(*b.store,first));CHECK(snapshot.representations[0].platform!="portable");
  b.service->captured(first);for(int i=0;i<100;++i){a.service->poll();b.service->poll();std::this_thread::sleep_for(std::chrono::milliseconds(2));}CHECK(a.count()==1);
  stage="PNG";Bytes png={137,80,78,71,13,10,26,10,0,0,0,13,73,72,68,82,0,0,0,1,0,0,0,1,8,6,0,0,0,31,21,196,137,0,0,0,13,73,68,65,84,120,156,99,248,207,192,240,31,0,5,0,1,255,137,153,61,29,0,0,0,0,73,69,78,68,174,66,96,130};b.send({{0,"portable","image/png",CanonicalKind::Image,png}});pump([&]{return a.count()==2&&a.writes.size()==1;});CHECK(a.writes.back().representations[0].data==png);
- stage="history-only reconnect";auto config=take(b.service->config());config.receive_mode=lan::ReceiveMode::HistoryOnly;ok(b.service->save(config,{}));pump([&]{return b.service->status().find("Connected")!=std::string::npos;});
+ stage="history-only reconnect";
+ auto config=take(b.service->config());
+ config.receive_mode=lan::ReceiveMode::HistoryOnly;
+ // Let A observe the old socket closing before either side can report
+ // readiness for the replacement connection.
+ b.service->stop();
+ pump([&]{return !a.connected_to_all();});
+ ok(b.service->save(config,{}));
+ pump([&]{return a.connected_to_all()&&b.connected_to_all();});
  stage="URL history-only";std::string url="https://example.com/cliptiq";a.send({{0,"portable","text/uri-list",CanonicalKind::Url,Bytes(url.begin(),url.end())}});pump([&]{return b.count()==3;});CHECK(b.writes.size()==1);
  stage="snippet sync requires both devices";
  auto set_sync=[](Device& device,bool enabled){

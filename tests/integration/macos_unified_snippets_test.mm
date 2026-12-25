@@ -36,9 +36,9 @@ int main(int argc,char** argv){@autoreleasepool{try{
  struct Temp{std::filesystem::path p;~Temp(){std::error_code e;std::filesystem::remove(p,e);}} temp{path};
  auto store=take(open_store(path.u8string()));auto folder=take(create_folder(store,"Folder"));Snippet doc;doc.folder_id=folder;doc.title="Snippet";doc.content="Before";doc.enabled=false;auto id=take(save_snippet(store,doc));
  auto session=std::make_shared<SnippetEditorSession>(store);CHECK(session->reload());CHECK(session->select(SnippetItemId{SnippetItemKind::Snippet,id}));
- NativeSnippetEditor editor;unsigned copies=0,mounts=0;
+ NativeSnippetEditor editor;unsigned copies=0,mounts=0,unmounts=0;
  NativeMenuOptions options;options.workspace_enabled=true;options.start_hidden=true;
- options.workspace_snippets=[&](std::uintptr_t parent,std::function<void(const std::string&)>){if(!parent){editor.unmount();return Result<void>{};}++mounts;return editor.show_embedded(session,parent,[&](const SnippetId& copied){CHECK(copied==id);CHECK(session->content()=="After");++copies;});};
+ options.workspace_snippets=[&](std::uintptr_t parent,std::function<void(const std::string&)>){if(!parent){editor.unmount();++unmounts;return Result<void>{};}++mounts;return editor.show_embedded(session,parent,[&](const SnippetId& copied){CHECK(copied==id);CHECK(session->content()=="After");++copies;});};
  options.workspace_can_close=[&]{return editor.can_close();};
  NativeMenu ui(options,[](MenuCommand){});CHECK(ui.initialize());CHECK(ui.show_workspace(MenuKind::Snippets));
  auto window=(__bridge NSWindow*)(void*)ui.native_handles().window;
@@ -87,7 +87,14 @@ int main(int argc,char** argv){@autoreleasepool{try{
  // Undo typed text even while its asynchronous save has not completed.
  [body setSelectedRange:NSMakeRange(body.string.length,0)];[body insertText:@" extra" replacementRange:body.selectedRange];
  CHECK([body.string isEqualToString:@"After extra"]&&session->saving());shortcut(@"z",6);settleSave();CHECK(session->content()=="After");
- auto canUndo=session->can_undo();[window performClose:nil];CHECK(!window.visible);CHECK(ui.process_events(1));
+ auto canUndo=session->can_undo();[window performClose:nil];CHECK(!window.visible);
+ // hide_workspace tears down the embedded editor on the next main-queue turn.
+ auto closeDeadline=std::chrono::steady_clock::now()+std::chrono::seconds(5);
+ while(!unmounts && std::chrono::steady_clock::now()<closeDeadline){
+   CHECK(ui.process_events(8));
+   [NSRunLoop.currentRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.01]];
+ }
+ CHECK(unmounts==1);
  CHECK(ui.show_workspace(MenuKind::Snippets));CHECK(find(window.contentView,@"editor-tree")==outline);CHECK(mounts==2);CHECK(session->can_undo()==canUndo);
  std::cout<<"PASS unified editor, current copy and cached outline across close/reopen\n";return 0;
 }catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 1;}}}
