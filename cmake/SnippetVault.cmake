@@ -34,5 +34,6 @@ if(BUILD_TESTING)
   target_link_libraries(snippet_vault_test PRIVATE cliptiq_vault_dialog cliptiq_settings_native)
  endif()
  add_test(NAME snippet_vault COMMAND snippet_vault_test)
- set_tests_properties(snippet_vault PROPERTIES TIMEOUT 30)
+ # Multiple real password derivations run much more slowly in Debug and ASan.
+ set_tests_properties(snippet_vault PROPERTIES TIMEOUT 180)
 endif()

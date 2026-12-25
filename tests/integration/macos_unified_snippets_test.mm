@@ -40,7 +40,18 @@ int main(int argc,char** argv){@autoreleasepool{try{
  CHECK(ui.show_workspace(MenuKind::Snippets));CHECK(mounts==1&&find(window.contentView,@"editor-tree")==outline);
  auto commandCopy=[NSEvent keyEventWithType:NSEventTypeKeyDown location:NSZeroPoint modifierFlags:NSEventModifierFlagCommand timestamp:0 windowNumber:window.windowNumber context:nil characters:@"c" charactersIgnoringModifiers:@"c" isARepeat:NO keyCode:8];
  CHECK(!find(window.contentView,@"editor-reload"));
+ // AppKit resolves untargeted Edit commands through the key window. Activation
+ // is asynchronous, especially in a newly launched CI login session.
+ [NSApp activateIgnoringOtherApps:YES];
+ [window makeKeyAndOrderFront:nil];
+ auto deadline=std::chrono::steady_clock::now()+std::chrono::seconds(5);
+ while(NSApp.keyWindow!=window && std::chrono::steady_clock::now()<deadline){
+   CHECK(ui.process_events(8));
+   [NSRunLoop.currentRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.01]];
+ }
+ CHECK(NSApp.keyWindow==window);
  CHECK([window makeFirstResponder:body]);
+ CHECK(window.firstResponder==body);
  CHECK([NSApp targetForAction:@selector(copy:)]==body);
  CHECK([NSApp targetForAction:@selector(paste:)]==body);
  auto probe=[[EditingShortcutProbe alloc] initWithFrame:NSMakeRect(0,0,150,50)];probe.string=@"Selected text";[window.contentView addSubview:probe];CHECK([window makeFirstResponder:probe]);

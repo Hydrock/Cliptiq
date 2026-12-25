@@ -4,6 +4,8 @@ on:
   push:
     paths:
       - 'experiments/clean-install/**'
+      - 'experiments/footprint/**'
+      - 'tools/build-footprint.py'
       - '.github/workflows/clean-install.yml'
 permissions:
   contents: read

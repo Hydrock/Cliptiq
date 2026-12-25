@@ -1,3 +1,4 @@
+#include "../fixtures/LoopbackPort.hpp"
 #include "lan/Transport.hpp"
 #include <atomic>
 #include <chrono>
@@ -136,20 +137,24 @@ int main() {
         return Error{ErrorCode::Io, "test persistence failure"};
       return {};
     };
+    const auto portA=free_port();
+    auto portB=free_port();
+    while (portB==portA) portB=free_port();
     TransportPeer pa;
     pa.id = "pair";
     pa.host = "localhost";
-    pa.port = 49882;
+    pa.port = portB;
     pa.auth_id = "shared-auth-id";
     pa.key = Bytes(32, 42);
     pa.send = pa.receive = true;
     TransportPeer pb = pa;
-    pb.port = 49881;
+    pb.port = portA;
     TransportConfig ca{
-        "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa", "127.0.0.1", 49881, {pa}};
+        "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa", "127.0.0.1", portA, {pa}};
     TransportConfig cc{
-        "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb", "127.0.0.1", 49882, {pb}};
-    require(bool(a.start(ca, cb)), "a start");
+        "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb", "127.0.0.1", portB, {pb}};
+    auto startA=a.start(ca, cb);
+    if(!startA) throw std::runtime_error("a start: "+startA.error().message);
     require(bool(b.start(cc, cb)), "b start");
     require(wait([&] { return connected >= 2; }, 8000), "TLS handshake failed");
     std::this_thread::sleep_for(150ms);
@@ -190,7 +195,7 @@ int main() {
     pinned.peers[0].remote_device_id = "expected-other-device";
     require(bool(a.start(pinned, cb)), "pinned start");
     {
-      RawPeer raw(49881);
+      RawPeer raw(portA);
       std::string id = "cccccccc-cccc-cccc-cccc-cccccccccccc";
       Bytes frame{0, 0, 0, 36, 1};
       frame.insert(frame.end(), id.begin(), id.end());
@@ -204,7 +209,7 @@ int main() {
     connected=0;disconnected=0;
     require(bool(a.start(ca, cb)), "replay server start");
     {
-      RawPeer raw(49881);raw.hello();
+      RawPeer raw(portA);raw.hello();
       require(wait([&]{return connected>0;}),"replay peer hello");
       a.publish(retained);
       require(raw.read(5)==Bytes({0,0,0,3,2}) && raw.read(3)==*retained,"initial replay frame missing");
@@ -212,7 +217,7 @@ int main() {
     }
     require(wait([&]{return disconnected>0;}),"old socket not removed");
     {
-      RawPeer raw(49881);raw.hello();
+      RawPeer raw(portA);raw.hello();
       require(raw.read(5)==Bytes({0,0,0,3,2}) && raw.read(3)==*retained,"unacknowledged frame lost across reconnect");
       raw.send({0,0,0,0,3});
       require(wait([&]{return a.ready_to_publish();}),"ACK retained publication budget");
@@ -224,7 +229,7 @@ int main() {
     // Short reads and ACK only after successful persistence.
     require(bool(a.start(ca, cb)), "raw server start");
     {
-      RawPeer raw(49881);
+      RawPeer raw(portA);
       raw.hello();
       raw.send({0, 0, 0, 3, 2, 1, 2, 3}, true);
       auto ack = raw.read(5);
@@ -243,7 +248,7 @@ int main() {
     preflights = 0;
     require(bool(a.start(ca, cb)), "oversize server start");
     {
-      RawPeer raw(49881);
+      RawPeer raw(portA);
       raw.hello();
       raw.send({0, 128, 0, 1, 2});
       std::this_thread::sleep_for(100ms);
@@ -254,13 +259,13 @@ int main() {
     // An abandoned maximum frame releases the global receive reservation.
     require(bool(a.start(ca, cb)), "stalled server start");
     {
-      RawPeer raw(49881);
+      RawPeer raw(portA);
       raw.hello();
       raw.send({0, 128, 0, 0, 2});
       std::this_thread::sleep_for(10500ms);
     }
     {
-      RawPeer raw(49881);
+      RawPeer raw(portA);
       raw.hello();
       raw.send({0, 0, 0, 3, 2, 1, 2, 3});
       require(raw.read(5) == Bytes({0, 0, 0, 0, 3}),

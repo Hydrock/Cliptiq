@@ -139,6 +139,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       - run: bash tools/install-linux-backend-deps.sh
       - run: python tools/fetch-footprint-deps.py
+      - run: python tools/fetch-lan-deps.py
       - run: cmake --preset sanitize -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++
       - run: cmake --build --preset sanitize
       - run: ctest --preset sanitize --output-on-failure
@@ -155,6 +156,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       - run: python tools/fetch-footprint-deps.py
+      - run: python tools/fetch-lan-deps.py
       - run: cmake --preset sanitize
       - run: cmake --build --preset sanitize
       - run: ctest --preset sanitize --output-on-failure
@@ -176,6 +178,7 @@ jobs:
             if ($_ -match '^([^=]+)=(.*)$') { "$( $matches[1] )=$( $matches[2] )" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8 }
           }
       - run: python tools/fetch-footprint-deps.py
+      - run: python tools/fetch-lan-deps.py
       - name: Configure MSVC AddressSanitizer
         run: cmake -S . -B out/core-Windows-asan -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTING=ON -DCMAKE_C_FLAGS=/fsanitize=address "-DCMAKE_CXX_FLAGS=/fsanitize=address /EHsc" -DCMAKE_EXE_LINKER_FLAGS=/INCREMENTAL:NO
       - run: cmake --build out/core-Windows-asan
@@ -196,6 +199,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       - run: command -v ninja || brew install ninja
       - run: python3 tools/fetch-footprint-deps.py
+      - run: python3 tools/fetch-lan-deps.py
       - run: python3 tests/size/update_sparkle.py
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
@@ -222,6 +226,7 @@ jobs:
       - if: runner.os == 'Linux'
         run: bash tools/install-linux-backend-deps.sh
       - run: python tools/fetch-footprint-deps.py
+      - run: python tools/fetch-lan-deps.py
       - run: python tools/test-ocr.py --engine ${{ matrix.engine }}
       - name: Package and validate OCR distribution
         if: runner.os != 'Windows' || matrix.engine == 'tesseract'

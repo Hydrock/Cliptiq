@@ -40,9 +40,11 @@ int main(){try{
    throw std::runtime_error("Transient popup used stale model");
  choose=false;selection=2;
  SendMessageW(main,WM_APP+1,0,MAKELPARAM(WM_CONTEXTMENU,1));
- if(menu_count!=3||selected.action!=MenuAction::OpenSettings||IsWindowVisible(main))
+ if(menu_count!=4||selected.action!=MenuAction::OpenSettings||IsWindowVisible(main))
    throw std::runtime_error("Tray settings raised workspace or wrong menu");
  selection=3;SendMessageW(main,WM_APP+1,0,MAKELPARAM(WM_CONTEXTMENU,1));
+ if(selected.action!=MenuAction::CheckUpdates)throw std::runtime_error("Tray update check missing");
+ selection=4;SendMessageW(main,WM_APP+1,0,MAKELPARAM(WM_CONTEXTMENU,1));
  if(selected.action!=MenuAction::Quit)throw std::runtime_error("Tray exit missing");
  selection=1;SendMessageW(main,WM_APP+1,0,MAKELPARAM(WM_CONTEXTMENU,1));
  if(!IsWindowVisible(main))throw std::runtime_error("Tray open failed");

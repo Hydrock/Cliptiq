@@ -99,10 +99,15 @@ int run() {
     auto navigation = GetDlgItem(window, 200);
     CHECK(SendMessageW(navigation, LB_GETCOUNT, 0, 0) == 9);
     CHECK(SendMessageW(navigation, LB_GETCURSEL, 0, 0) == 0);
+    // A test runner can override the process's first ShowWindow via STARTUPINFO.
+    ShowWindow(window, SW_SHOWNOACTIVATE);
+    CHECK(ui.process_events());
+    CHECK(IsWindowVisible(window));
+    CHECK(IsWindowVisible(child(window, 1000)));
     RECT rail{}, first{};
     GetWindowRect(navigation, &rail);
     GetWindowRect(child(window, 1000), &first);
-    CHECK(rail.right < first.left && IsWindowVisible(child(window, 1000)));
+    CHECK(rail.right < first.left);
     CHECK(SetWindowTextW(child(window, 1000), L"5"));
     auto fields = settings_fields(settings, caps);
     auto duplicate = std::find_if(fields.begin(), fields.end(),
@@ -193,7 +198,7 @@ int run() {
       CHECK(std::string(gtk_window_get_title(GTK_WINDOW(window))) ==
             u8"Настройки Cliptiq");
     auto tabs = find(window, "settings-tabs");
-    CHECK(tabs && gtk_notebook_get_n_pages(GTK_NOTEBOOK(tabs)) == 8);
+    CHECK(tabs && gtk_notebook_get_n_pages(GTK_NOTEBOOK(tabs)) == 9);
     auto field = find(window, "history_count");
     CHECK(GTK_IS_ENTRY(field));
     gtk_entry_set_text(GTK_ENTRY(field), "5");
