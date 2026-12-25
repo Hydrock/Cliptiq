@@ -1,5 +1,21 @@
 """Fetch/build the pinned offline OCR closure. No app/runtime downloads."""
-import argparse, hashlib, json, os, pathlib, platform, subprocess, tarfile, urllib.request
+import argparse, hashlib, json, os, pathlib, platform, subprocess, tarfile, time, urllib.error, urllib.request
+
+
+def download(url):
+    for attempt in range(4):
+        try:
+            with urllib.request.urlopen(url, timeout=120) as response:
+                return response.read()
+        except urllib.error.HTTPError as error:
+            error.close()
+            if attempt == 3 or error.code not in (500, 502, 503, 504):
+                raise
+            delay = 5 * 2**attempt
+            print(f'OCR download returned HTTP {error.code}, retrying in {delay}s', flush=True)
+            time.sleep(delay)
+
+
 root=pathlib.Path(__file__).resolve().parents[2]
 pins=json.loads((root/'packaging/ocr/pins.json').read_text())
 parser=argparse.ArgumentParser();parser.add_argument('--fetch-only',action='store_true');args=parser.parse_args()
@@ -7,7 +23,7 @@ work=root/'.toolchains/ocr';work.mkdir(parents=True,exist_ok=True)
 for name,pin in pins.items():
  archive=work/(name+('.tar.gz' if name in ('tesseract','leptonica') else '.traineddata'))
  if not archive.exists() or hashlib.sha256(archive.read_bytes()).hexdigest()!=pin['sha256']:
-  data=urllib.request.urlopen(pin['url'],timeout=120).read()
+  data=download(pin['url'])
   if hashlib.sha256(data).hexdigest()!=pin['sha256']:raise RuntimeError('OCR dependency hash mismatch: '+name)
   archive.write_bytes(data)
  if name in ('tesseract','leptonica'):
