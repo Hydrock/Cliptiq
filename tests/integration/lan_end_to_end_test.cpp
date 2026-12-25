@@ -132,9 +132,18 @@ int main(){try{Device a,b;while(a.port==b.port)b.port=free_port();CHECK(!a.servi
    auto& sender=n%2?a:c;auto& receiver=n%2?c:a;
    std::string marker="Cliptiq stress "+std::to_string(n)+std::string(4096,'x');
    std::vector<Representation> payload{{0,"portable","text/plain",CanonicalKind::Text,Bytes(marker.begin(),marker.end())}};
-   if(n%3==0)payload.push_back({1,"portable","image/png",CanonicalKind::Image,png});
+#ifdef _WIN32
+   // Windows carries the two formats on one clipboard item and stores text in UTF-16LE.
+   constexpr unsigned image_item=0;
+   auto expected=take(lan::native_snapshot(
+       {lan::new_id(),lan::new_id(),1,1,payload},CapturePlatform::Windows)).representations.front().data;
+#else
+   constexpr unsigned image_item=1;
+   auto expected=payload.front().data;
+#endif
+   if(n%3==0)payload.push_back({image_item,"portable","image/png",CanonicalKind::Image,png});
    stage="stress "+std::to_string(n);sender.send(std::move(payload));
-   mesh([&]{return !receiver.writes.empty()&&std::any_of(receiver.writes.back().representations.begin(),receiver.writes.back().representations.end(),[&](const Representation& r){return r.kind==CanonicalKind::Text&&r.data==Bytes(marker.begin(),marker.end());});});
+   mesh([&]{return !receiver.writes.empty()&&std::any_of(receiver.writes.back().representations.begin(),receiver.writes.back().representations.end(),[&](const Representation& r){return r.kind==CanonicalKind::Text&&r.data==expected;});});
    CHECK(a.count()<=30&&b.count()<=30&&c.count()<=30);
    if((n+1)%50==0)std::cout<<"STRESS "<<n+1<<" bounded history, bidirectional TLS text/PNG"<<std::endl;
   }

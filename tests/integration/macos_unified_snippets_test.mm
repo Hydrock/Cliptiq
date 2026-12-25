@@ -16,6 +16,16 @@ NSView* find(NSView* view,NSString* id){if([view.identifier isEqualToString:id])
 @property(nonatomic,copy) NSString* copied;
 @end
 @implementation EditingShortcutProbe
+// NSTextView normally enables Paste by checking the general pasteboard.
+// This probe supplies its own string, even with an empty CI pasteboard.
+- (BOOL)validateMenuItem:(NSMenuItem *)item {
+ if(item.action==@selector(paste:)) return self.isEditable;
+ return [super validateMenuItem:item];
+}
+- (BOOL)validateUserInterfaceItem:(id<NSValidatedUserInterfaceItem>)item {
+ if(item.action==@selector(paste:)) return self.isEditable;
+ return [super validateUserInterfaceItem:item];
+}
 - (void)copy:(id)sender {self.copied=[self.string substringWithRange:self.selectedRange];}
 - (void)cut:(id)sender {[self copy:sender];[self insertText:@"" replacementRange:self.selectedRange];}
 - (void)paste:(id)sender {[self insertText:@"private fixture" replacementRange:self.selectedRange];}
@@ -58,6 +68,7 @@ int main(int argc,char** argv){@autoreleasepool{try{
  auto shortcut=[&](NSString* key,unsigned short code,NSEventModifierFlags flags=NSEventModifierFlagCommand){auto event=[NSEvent keyEventWithType:NSEventTypeKeyDown location:NSZeroPoint modifierFlags:flags timestamp:0 windowNumber:window.windowNumber context:nil characters:((flags&NSEventModifierFlagShift)?key.uppercaseString:key) charactersIgnoringModifiers:((flags&NSEventModifierFlagShift)?key.uppercaseString:key) isARepeat:NO keyCode:code];[NSApp.mainMenu update];CHECK([NSApp.mainMenu performKeyEquivalent:event]);};
  shortcut(@"a",0);CHECK(probe.selectedRange.length==probe.string.length);
  shortcut(@"c",8);CHECK([probe.copied isEqualToString:@"Selected text"]);
+ CHECK([NSApp targetForAction:@selector(paste:)]==probe);
  shortcut(@"v",9);CHECK([probe.string isEqualToString:@"private fixture"]);
  shortcut(@"a",0);shortcut(@"x",7);CHECK([probe.copied isEqualToString:@"private fixture"]&&probe.string.length==0);
  [probe removeFromSuperview];CHECK([window makeFirstResponder:body]);CHECK(copies==1);
