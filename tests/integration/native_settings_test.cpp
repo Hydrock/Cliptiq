@@ -96,15 +96,31 @@ int run() {
       GetWindowTextW(window, title, 128);
       CHECK(std::wstring(title) == L"Настройки Cliptiq");
     }
-    CHECK(TabCtrl_GetItemCount(GetDlgItem(window, 200)) == 8);
+    auto navigation = GetDlgItem(window, 200);
+    CHECK(SendMessageW(navigation, LB_GETCOUNT, 0, 0) == 9);
+    CHECK(SendMessageW(navigation, LB_GETCURSEL, 0, 0) == 0);
+    RECT rail{}, first{};
+    GetWindowRect(navigation, &rail);
+    GetWindowRect(child(window, 1000), &first);
+    CHECK(rail.right < first.left && IsWindowVisible(child(window, 1000)));
     CHECK(SetWindowTextW(child(window, 1000), L"5"));
     auto fields = settings_fields(settings, caps);
+    auto duplicate = std::find_if(fields.begin(), fields.end(),
+                                  [](const auto &f) { return f.key == "duplicates"; });
+    CHECK(duplicate != fields.end());
+    auto toggle = child(window, 1000 + int(duplicate - fields.begin()));
+    auto before = SendMessageW(toggle, BM_GETCHECK, 0, 0);
+    SendMessageW(toggle, BM_CLICK, 0, 0);
+    CHECK(SendMessageW(toggle, BM_GETCHECK, 0, 0) != before);
+    SendMessageW(toggle, BM_CLICK, 0, 0);
+    CHECK(SendMessageW(toggle, BM_GETCHECK, 0, 0) == before);
     unsigned index = 0;
     while (index < fields.size() && fields[index].key != "hotkey:main")
       ++index;
-    TabCtrl_SetCurSel(GetDlgItem(window, 200), 4);
-    NMHDR notify{GetDlgItem(window, 200), 200, UINT(TCN_SELCHANGE)};
-    SendMessageW(window, WM_NOTIFY, 200, reinterpret_cast<LPARAM>(&notify));
+    CHECK(SendMessageW(navigation, LB_SETCURSEL, 4, 0) == 4);
+    SendMessageW(window, WM_COMMAND, MAKEWPARAM(200, LBN_SELCHANGE), reinterpret_cast<LPARAM>(navigation));
+    CHECK(!IsWindowVisible(child(window, 1000)));
+    CHECK(IsWindowVisible(child(window, 1000 + index)));
     SetFocus(child(window, 1000 + index));
     auto shortcut = child(window, 1000 + index);
     BYTE old_keys[256], keys[256]{};
@@ -229,7 +245,7 @@ int run() {
     CHECK(format_chord(*take(load_settings(store)).hotkeys.at("main")) ==
           "Ctrl+Alt+Q");
     std::cout << "PASS "
-                 "eight_native_panels_apply_to_real_store_and_disabled_future_"
+                 "native_panels_apply_to_real_store_and_disabled_future_"
                  "controls\n";
 #ifdef __APPLE__
     [window performClose:nil];
@@ -257,7 +273,10 @@ int run() {
     CHECK(GetMenuItemInfoW(native_menu, 0, TRUE, &info) && info.hbmpItem);
     BITMAP image{};
     CHECK(GetObjectW(info.hbmpItem, sizeof(image), &image));
-    CHECK(image.bmWidth == 8 && image.bmHeight == 8);
+    // Menu previews are configured in logical pixels and rendered at the window DPI.
+    auto dpi = GetDpiForWindow(reinterpret_cast<HWND>(menu.native_handles().window));
+    const auto pixels = int(8 * std::clamp(dpi, 48u, 384u) / 96);
+    CHECK(image.bmWidth == pixels && image.bmHeight == pixels);
 #elif defined(__APPLE__)
     auto native_menu = (__bridge NSMenu *)(void *)menu.native_handles().menu;
     CHECK([native_menu itemAtIndex:0].image.size.width == 8 &&

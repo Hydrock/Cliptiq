@@ -100,18 +100,14 @@ void check_security_tab() {
     caps.platform = CapturePlatform::Windows;
     take(settings.show(default_settings(caps.platform), caps, [](Settings) { return Result<void>{}; }));
     auto window = reinterpret_cast<HWND>(settings.native_handle());
-    auto tabs = GetDlgItem(window, 200);
-    CHECK(tabs && TabCtrl_GetItemCount(tabs) == 10);
+    auto navigation = GetDlgItem(window, 200);
+    CHECK(navigation && SendMessageW(navigation, LB_GETCOUNT, 0, 0) == 10);
     wchar_t title[48]{};
-    TCITEMW tab{};
-    tab.mask = TCIF_TEXT;
-    tab.pszText = title;
-    tab.cchTextMax = 48;
-    CHECK(SendMessageW(tabs, TCM_GETITEMW, 9, reinterpret_cast<LPARAM>(&tab)));
+    CHECK(SendMessageW(navigation, LB_GETTEXTLEN, 9, 0) == 8);
+    CHECK(SendMessageW(navigation, LB_GETTEXT, 9, reinterpret_cast<LPARAM>(title)) == 8);
     CHECK(std::wstring_view(title) == L"Security");
-    TabCtrl_SetCurSel(tabs, 9);
-    NMHDR change{tabs, 200, TCN_SELCHANGE};
-    SendMessageW(window, WM_NOTIFY, 200, reinterpret_cast<LPARAM>(&change));
+    CHECK(SendMessageW(navigation, LB_SETCURSEL, 9, 0) == 9);
+    SendMessageW(window, WM_COMMAND, MAKEWPARAM(200, LBN_SELCHANGE), reinterpret_cast<LPARAM>(navigation));
     HWND button = nullptr;
     for (auto page = GetWindow(window, GW_CHILD); page; page = GetWindow(page, GW_HWNDNEXT)) {
         auto candidate = GetDlgItem(page, 101);
