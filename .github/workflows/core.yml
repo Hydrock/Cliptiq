@@ -39,6 +39,9 @@ on:
       - 'platform/lan/**'
       - 'platform/LanSettings*'
       - 'tests/integration/lan*'
+      - 'tests/fixtures/LoopbackPort.hpp'
+      - 'tests/integration/macos_unified_snippets_test.mm'
+      - 'tests/integration/popup_owner_test.cpp'
       - 'tools/fetch-lan-deps.py'
       - 'platform/MenuHost.cpp'
       - 'platform/macos/**'
@@ -81,7 +84,8 @@ jobs:
       matrix:
         os: [windows-2025, ubuntu-24.04, macos-15, macos-15-intel]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 15
+    # Both Debug and MinSizeRel (including LTO for all test binaries).
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       - name: MSVC environment

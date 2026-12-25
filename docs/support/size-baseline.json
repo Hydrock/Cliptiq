@@ -22,20 +22,20 @@
       "archive_bytes": 818369
     },
     "windows-x86_64-base": {
-      "app_bytes": 1697504,
-      "archive_bytes": 870535
+      "app_bytes": 2466962,
+      "archive_bytes": 1213117
     },
     "linux-x86_64-base": {
-      "app_bytes": 1529680,
-      "archive_bytes": 728281
+      "app_bytes": 1970273,
+      "archive_bytes": 908705
     },
     "macos-aarch64-ocr": {
-      "app_bytes": 2137070,
-      "archive_bytes": 897427
+      "app_bytes": 3173661,
+      "archive_bytes": 1264539
     },
     "macos-x86_64-ocr": {
-      "app_bytes": 2127542,
-      "archive_bytes": 932976
+      "app_bytes": 3243533,
+      "archive_bytes": 1346821
     },
     "windows-x86_64-ocr": {
       "app_bytes": 11382726,
@@ -50,7 +50,10 @@
   "total_offline_bytes": null,
   "evidence": "docs/support/t16-measurements/summary.json",
   "notes": [
-    "T16 measured app plus12000B explicit license/manifest staging allowance, then10% growth; not a user-approved product budget.",
+    "T16 measurements plus 12000 bytes for staging apply to Windows and Linux OCR. Other updated values measure staged packages including notices and manifests.",
+    "The December 2026 review accounts for LAN sync with bundled Mbed TLS, snippet vault and native UI changes. The 10% growth gate and absolute ceilings still apply.",
+    "Windows Base measured locally at 4221272 with MSVC 19.51 MinSizeRel. Linux Base measured by GitHub Actions job 160149705680.",
+    "macOS OCR measured by GitHub Actions jobs 160147221192 (arm64) and 160147221345 (Intel).",
     "Optional models already included in app_bytes; external system delta stays null without clean VMs.",
     "Unmeasured architectures fail closed; manual T04-T16 acceptance remains OPEN."
   ]
