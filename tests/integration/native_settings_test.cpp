@@ -83,6 +83,12 @@ int run() {
     caps.auto_paste = {CapabilityStatus::Limited, "fixture"};
     unsigned applied = 0;
     NativeSettings ui;
+#ifdef __APPLE__
+    bool encrypted=false;
+    ui.encryption_status([&]() -> Result<bool> { return encrypted; });
+    ui.snippet_security([&]{encrypted=true;});
+    ui.change_master_password([]{});
+#endif
     unsigned checks=0;
     ui.update_check([&]{++checks;});
     CHECK(ui.show(settings, caps, [&](Settings s) {
@@ -183,7 +189,7 @@ int run() {
       CHECK([window.title isEqualToString:@"Настройки Cliptiq"]);
     auto tabs = find(window.contentView, @"settings-tabs");
     CHECK([tabs isKindOfClass:NSTabView.class] &&
-          [(NSTabView *)tabs numberOfTabViewItems] == 9);
+          [(NSTabView *)tabs numberOfTabViewItems] == 10);
     CHECK([[[(NSTabView *)tabs tabViewItemAtIndex:8] label]
         isEqualToString:russian ? @"Звуки" : @"Sounds"]);
     // Unvisited tabs must not instantiate their controls or AppKit backing graphs.
@@ -193,9 +199,34 @@ int run() {
     CHECK(field);
     field.stringValue = @"5";
     auto sidebar=(NSTableView *)find(window.contentView,@"settings-sidebar");
-    CHECK(sidebar && sidebar.numberOfRows==9 && sidebar.selectedRow==0);
+    CHECK(sidebar && sidebar.numberOfRows==10 && sidebar.selectedRow==0);
     CHECK(((NSTabView *)tabs).tabViewType==NSNoTabsNoBorder);
     CHECK(NSMaxX(sidebar.enclosingScrollView.frame)<=NSMinX(tabs.frame));
+    CHECK(sidebar.rowHeight==36 && sidebar.intercellSpacing.height==2);
+    [window setContentSize:window.contentMinSize];
+    auto pages=(NSTabView *)tabs;
+    auto heading=(NSTextField *)find(window.contentView,@"settings-heading");
+    auto applyButton=find(window.contentView,@"apply");
+    for (NSInteger i=0;i<sidebar.numberOfRows;++i) {
+      [sidebar selectRowIndexes:[NSIndexSet indexSetWithIndex:i] byExtendingSelection:NO];
+      [window.contentView layoutSubtreeIfNeeded];
+      CHECK([heading.stringValue isEqualToString:[pages tabViewItemAtIndex:i].label]);
+      CHECK(NSMaxY(applyButton.frame)<NSMinY(tabs.frame));
+      CHECK([pages.selectedTabViewItem.view isKindOfClass:NSScrollView.class]);
+    }
+    auto status=(NSTextField *)find(tabs,@"settings-encryption-status");
+    CHECK([status.stringValue isEqualToString:russian?@"Отключено":@"Off"]);
+    [(NSButton *)find(tabs,@"settings-encryption") performClick:nil];
+    CHECK([status.stringValue isEqualToString:russian?@"Включено":@"On"]);
+    [sidebar selectRowIndexes:[NSIndexSet indexSetWithIndex:5] byExtendingSelection:NO];
+    auto automatic=(NSSwitch *)find(tabs,@"updates_auto");
+    CHECK([automatic isKindOfClass:NSSwitch.class]);
+    automatic.state=NSControlStateValueOff;
+    auto check=(NSButton *)find(tabs,@"settings-check-updates");
+    CHECK(check.enabled);
+    [check performClick:nil];
+    CHECK(checks==1 && applied==0);
+    CHECK(((NSPopUpButton *)find(tabs,@"updates_interval")).numberOfItems==4);
     [sidebar selectRowIndexes:[NSIndexSet indexSetWithIndex:4] byExtendingSelection:NO];
     CHECK([(NSTabView *)tabs indexOfTabViewItem:((NSTabView *)tabs).selectedTabViewItem]==4);
     auto shortcut = (NSTextField *)find(window.contentView, @"hotkey:main");

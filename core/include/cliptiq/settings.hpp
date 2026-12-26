@@ -57,6 +57,7 @@ public:
   bool confirm_clear() const;
   void advanced(std::function<void(void*)>);
 #ifdef __APPLE__
+  void encryption_status(std::function<Result<bool>()>);
   void change_master_password(std::function<void()>);
 #endif
   void update_check(std::function<void()>);

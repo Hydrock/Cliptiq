@@ -631,8 +631,14 @@ int host(int argc, char **argv) {
     options.workspace_enabled = !smoke;
 #if defined(CLIPTIQ_WITH_SNIPPET_VAULT) && defined(CLIPTIQ_WITH_SETTINGS)
 #ifdef __APPLE__
-    if (snippet_security_available)
+    if (snippet_security_available) {
+      settings_window.encryption_status([&]() -> Result<bool> {
+        auto vault = snippet_vault(store);
+        if (!vault) return vault.error();
+        return !vault.value().credential_id.empty();
+      });
       settings_window.change_master_password([&] { native::prompt_password_change(store); });
+    }
 #endif
     if (snippet_security_available) settings_window.snippet_security([&] {
 #ifdef CLIPTIQ_WITH_EDITOR

@@ -89,6 +89,8 @@ int main(int argc, char **argv) { @autoreleasepool { try {
  CHECK([cell().textField.stringValue isEqualToString:@"History entry"]);
  CHECK([detail() hasSuffix:@"PC"]);
  for(auto size:{NSMakeSize(880,580),NSMakeSize(1040,680)}){
+   window.appearance=[NSAppearance appearanceNamed:size.width==880 ?
+     NSAppearanceNameAccessibilityHighContrastAqua : NSAppearanceNameAqua];
    [window setContentSize:size];
    [window.contentView layoutSubtreeIfNeeded];
    auto historyFrame=button(window.contentView,1).frame;
@@ -101,13 +103,28 @@ int main(int argc, char **argv) { @autoreleasepool { try {
    auto frame=list.enclosingScrollView.frame;
    CHECK(frame.origin.x==216 && frame.size.width==round((size.width-248)*0.53));
    CHECK(abs(list.tableColumns[0].width-list.enclosingScrollView.contentSize.width)<2);
+   CHECK(historyFrame.size.height==36 && NSMinX(historyFrame)==16);
+   for (CGFloat scale : {1., 1.5, 2.}) {
+     @autoreleasepool {
+       auto rep=[[NSBitmapImageRep alloc] initWithBitmapDataPlanes:nullptr
+          pixelsWide:size.width*scale pixelsHigh:size.height*scale bitsPerSample:8
+          samplesPerPixel:4 hasAlpha:YES isPlanar:NO colorSpaceName:NSDeviceRGBColorSpace
+          bytesPerRow:0 bitsPerPixel:32];
+       rep.size=size;
+       [window.contentView cacheDisplayInRect:window.contentView.bounds toBitmapImageRep:rep];
+       CHECK(rep.bitmapData && rep.pixelsWide==size.width*scale);
+     }
+   }
  }
  auto preview=(NSTextView *)find(window.contentView,@"workspace-preview");CHECK(preview&&!preview.editable&&preview.selectable);CHECK([preview.string containsString:@"history full text"]);
  [button(window.contentView,5) performClick:nil];CHECK(commands.size()==1);CHECK(commands.back().id=="history"&&commands.back().invocation.copy_only&&!commands.back().invocation.delete_only);
  auto search=(NSSearchField *)find(window.contentView,@"workspace-filter");search.stringValue=@"absent";
  [search.delegate controlTextDidChange:[NSNotification notificationWithName:NSControlTextDidChangeNotification object:search]];CHECK(list.numberOfRows==0);CHECK(!button(window.contentView,5).enabled);
+ auto empty=find(window.contentView,@"workspace-empty");
+ CHECK(empty && !empty.hidden);
  CHECK([preview.string isEqualToString:russian?@"По этому фильтру ничего не найдено.":@"No entries match this filter."]);
  search.stringValue=@"";[search.delegate controlTextDidChange:[NSNotification notificationWithName:NSControlTextDidChangeNotification object:search]];
+ CHECK(empty.hidden);
  [button(window.contentView,2) performClick:nil];CHECK(list.numberOfRows==1);
  CHECK([detail() hasSuffix:russian?@"Это устройство":@"This device"]);CHECK(!button(window.contentView,6).enabled);CHECK(!button(window.contentView,7).enabled);
  [button(window.contentView,5) performClick:nil];CHECK(commands.back().id=="snippet");

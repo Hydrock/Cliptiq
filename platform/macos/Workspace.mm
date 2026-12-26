@@ -61,7 +61,9 @@ NSImage *wsImage(const cliptiq::MenuImage &i) {
  cliptiq::MenuKind page;
  NSView *root,*snippetPanel;
  NSScrollView *listScroll;
- NSBox *previewFrame;
+ NSBox *previewFrame,*emptyTile;
+ NSImageView *emptyIcon;
+ NSTextField *emptyTitle;
  NSTextField *previewHeading;
  bool editorMounted;
  NSTableView *table;
@@ -96,9 +98,12 @@ NSImage *wsImage(const cliptiq::MenuImage &i) {
  }
  page=value;bool editing=page==MenuKind::Snippets&&editorMounted;
  for(NSView *view in @[summary,search,listScroll,previewHeading,previewFrame,textScroll,image,copy,erase,clear])view.hidden=editing;
+ emptyTitle.hidden=emptyTile.hidden=emptyIcon.hidden=editing;
  snippetPanel.hidden=!editing;root.needsLayout=YES;
  history.state=page==MenuKind::History?NSControlStateValueOn:NSControlStateValueOff;
  snippets.state=page==MenuKind::Snippets?NSControlStateValueOn:NSControlStateValueOff;
+ history.image=desktop::navSymbol(@"clock.arrow.circlepath",page==MenuKind::History);
+ snippets.image=desktop::navSymbol(@"text.badge.plus",page==MenuKind::Snippets);
  if(editing){heading.stringValue=cliptiq::loc(@"Snippets");if(options.workspace_image)options.workspace_image(std::nullopt);image.image=nil;}
  else [self filter];
  return {};
@@ -134,16 +139,21 @@ NSImage *wsImage(const cliptiq::MenuImage &i) {
  changing=YES;rows=cliptiq::workspace_rows(model,page);visible.clear();NSInteger selected=-1;
  for(size_t i=0;i<rows.size();++i){auto &r=rows[i];auto text=wsString(r.item.label+" "+r.item.tooltip+" "+r.group+" "+r.item.source_device);if(search.stringValue.length&&[text rangeOfString:search.stringValue options:NSCaseInsensitiveSearch|NSDiacriticInsensitiveSearch].location==NSNotFound)continue;if(r.item.id==old)selected=visible.size();visible.push_back(i);}
  [table reloadData];if(selected<0&&!visible.empty())selected=0;
- if(selected>=0)[table selectRowIndexes:[NSIndexSet indexSetWithIndex:selected] byExtendingSelection:NO];else [table deselectAll:nil];
+ if(selected>=0){[table selectRowIndexes:[NSIndexSet indexSetWithIndex:selected] byExtendingSelection:NO];[table scrollRowToVisible:selected];}else [table deselectAll:nil];
  changing=NO;summary.stringValue=[NSString stringWithFormat:cliptiq::loc(@"%lu of %lu entries"),(unsigned long)visible.size(),(unsigned long)rows.size()];heading.stringValue=page==cliptiq::MenuKind::History?cliptiq::loc(@"Clipboard history"):cliptiq::loc(@"Text snippets");
- history.state=page==cliptiq::MenuKind::History?NSControlStateValueOn:NSControlStateValueOff;snippets.state=page==cliptiq::MenuKind::Snippets?NSControlStateValueOn:NSControlStateValueOff;
+
  clear.enabled=page==cliptiq::MenuKind::History&&!rows.empty();[self selected];
 }
 - (void)selected {
  auto n=table.selectedRow;auto row=(n>=0&&size_t(n)<visible.size())?&rows[visible[n]]:nullptr;
  copy.enabled=row!=nullptr;erase.enabled=row&&page==cliptiq::MenuKind::History;image.image=nil;image.hidden=YES;textScroll.hidden=NO;
  if(options.workspace_image&&(!row||!row->item.preview))options.workspace_image(std::nullopt);
- if(!row){preview.string=rows.empty()?(page==cliptiq::MenuKind::History?cliptiq::loc(@"History is empty.\n\nCopy text, a link or an image. It will appear here if its type is enabled in settings."):cliptiq::loc(@"Your text snippets will appear here.\n\nOpen the snippet editor to create a folder and your first snippet.")):cliptiq::loc(@"No entries match this filter.");return;}
+ emptyTitle.hidden=emptyTile.hidden=emptyIcon.hidden=!visible.empty();
+ if(!row&&!visible.empty()){preview.string=@"";return;}
+ if(!row){
+   emptyIcon.image=cliptiq::desktop::symbol(rows.empty()?@"doc.on.clipboard":@"magnifyingglass");
+   emptyTitle.stringValue=rows.empty()?heading.stringValue:cliptiq::loc(@"Search");
+   preview.string=rows.empty()?(page==cliptiq::MenuKind::History?cliptiq::loc(@"History is empty.\n\nCopy text, a link or an image. It will appear here if its type is enabled in settings."):cliptiq::loc(@"Your text snippets will appear here.\n\nOpen the snippet editor to create a folder and your first snippet.")):cliptiq::loc(@"No entries match this filter.");return;}
  cliptiq::MenuCommand command{row->item.action,row->item.id,model.revision};
  auto text=options.workspace_preview?options.workspace_preview(command):cliptiq::Result<std::string>(row->item.tooltip);
  preview.string=wsString(text?(text.value().empty()?cliptiq::tr("This entry has no text preview. Copy preserves its available formats."):text.value()):text.error().message);[preview scrollRangeToVisible:NSMakeRange(0,0)];
@@ -167,15 +177,16 @@ Workspace::Workspace(NSWindow *window,const NativeMenuOptions &o,std::function<v
  c->root=root;
  window.contentView=root;
  auto background=box(panel());
- auto rail=box(gray(250,NSColor.windowBackgroundColor));
- auto divider=box(gray(229,NSColor.separatorColor));
+ auto rail=box(shell());
+ auto divider=box(line());
  auto rule=box(divider.fillColor);
  auto brand=label(@"Cliptiq",17);
  brand.font=[NSFont systemFontOfSize:17 weight:NSFontWeightSemibold];
  auto mark=[NSImageView imageViewWithImage:symbol(@"paperclip")];
- auto navHighlight=box(gray(231,NSColor.selectedContentBackgroundColor),8);
+ auto footerRule=box(line());
+ auto navHighlight=box(selection(),5);
  navHighlight.borderWidth=0;
- for(NSView *v in @[background,rail,divider,rule,brand,mark,navHighlight])[root addSubview:v];
+ for(NSView *v in @[background,rail,divider,rule,footerRule,brand,mark,navHighlight])[root addSubview:v];
  auto button=[&](NSString *title,int tag,NSString *icon){
    auto b=[NSButton buttonWithTitle:title target:c action:@selector(clicked:)];
    b.tag=tag;
@@ -183,7 +194,8 @@ Workspace::Workspace(NSWindow *window,const NativeMenuOptions &o,std::function<v
    if(tag<=3||tag==8){
      b.bordered=NO;
      b.alignment=NSTextAlignmentLeft;
-     b.font=[NSFont systemFontOfSize:14 weight:NSFontWeightMedium];
+     b.font=[NSFont systemFontOfSize:13];
+     b.image=navSymbol(icon,false);
    }
    [root addSubview:b];
    return b;
@@ -206,7 +218,8 @@ Workspace::Workspace(NSWindow *window,const NativeMenuOptions &o,std::function<v
  c->summary.alignment=NSTextAlignmentRight;
  c->summary.textColor=secondary();
  c->search=[NSSearchField new];
- c->search.placeholderString=loc(@"Filter by title and list text");
+ c->search.placeholderString=[NSString stringWithFormat:@"%@   ⌘F",loc(@"Search")];
+ c->search.toolTip=loc(@"Filter by title and list text");
  c->search.delegate=c;
  root.search=c->search;
  c->search.controlSize=NSControlSizeLarge;
@@ -227,8 +240,15 @@ Workspace::Workspace(NSWindow *window,const NativeMenuOptions &o,std::function<v
  c->listScroll=[NSScrollView new];
  c->listScroll.hasVerticalScroller=YES;
  c->listScroll.documentView=table;
- c->previewHeading=label(loc(@"PREVIEW"),12);
- c->previewHeading.textColor=secondary();
+ c->emptyTile=box(group(),8);
+ c->emptyIcon=[NSImageView new];
+ c->emptyIcon.contentTintColor=secondary();
+ c->emptyTitle=[NSTextField wrappingLabelWithString:@""];
+ c->emptyTitle.alignment=NSTextAlignmentCenter;
+ c->emptyTitle.textColor=secondary();
+ c->emptyTitle.identifier=@"workspace-empty";
+ c->previewHeading=label(loc(@"Preview"),14);
+ c->previewHeading.font=[NSFont systemFontOfSize:14 weight:NSFontWeightMedium];
  c->previewFrame=box(group(),8);
  c->preview=[[NSTextView alloc] initWithFrame:NSMakeRect(0,0,300,300)];
  c->preview.editable=NO;
@@ -253,32 +273,38 @@ Workspace::Workspace(NSWindow *window,const NativeMenuOptions &o,std::function<v
  c->snippetPanel.hidden=YES;
  c->statusLabel=label(wsString(o.workspace_status),12);
  c->statusLabel.textColor=secondary();
- for(NSView *v in @[c->heading,c->summary,c->search,c->listScroll,c->previewHeading,
+ for(NSView *v in @[c->heading,c->summary,c->search,c->listScroll,c->emptyTile,c->emptyIcon,c->emptyTitle,c->previewHeading,
                      c->previewFrame,c->textScroll,c->image,c->snippetPanel,c->statusLabel])
    [root addSubview:v];
  __weak CliptiqWorkspaceController *weakController=c;
  root.arrange=^(NSSize size){
    auto ui=weakController;
    if(!ui)return;
-   CGFloat w=size.width,h=size.height,x=216,available=w-x-16;
+   CGFloat w=size.width,h=size.height,x=railWidth+inset,available=w-x-inset;
    CGFloat left=round((available-16)*0.53),right=available-left-16,rx=x+left+16;
    background.frame=NSMakeRect(0,0,w,h);
-   rail.frame=NSMakeRect(0,0,200,h);
-   divider.frame=NSMakeRect(199,0,1,h);
-   rule.frame=NSMakeRect(200,h-56,w-200,1);
+   rail.frame=NSMakeRect(0,0,railWidth,h);
+   divider.frame=NSMakeRect(railWidth-1,0,1,h);
+   rule.frame=NSMakeRect(railWidth,h-headerHeight,w-railWidth,1);
    mark.frame=NSMakeRect(24,h-40,24,24);
    brand.frame=NSMakeRect(56,h-40,130,24);
-   ui->history.frame=NSMakeRect(24,h-100,164,36);
-   ui->snippets.frame=NSMakeRect(24,h-138,164,36);
-   settings.frame=NSMakeRect(24,h-176,164,36);
-   quit.frame=NSMakeRect(24,52,164,36);
-   versionLabel.frame=NSMakeRect(24,14,164,22);
-   navHighlight.frame=NSMakeRect(12,ui->page==MenuKind::History?h-100:h-138,176,36);
+   CGFloat first=h-headerHeight-8-navHeight, step=navHeight+navGap;
+   ui->history.frame=NSMakeRect(inset,first,railWidth-2*inset,navHeight);
+   ui->snippets.frame=NSOffsetRect(ui->history.frame,0,-step);
+   settings.frame=NSOffsetRect(ui->history.frame,0,-2*step);
+   quit.frame=NSMakeRect(inset,52,railWidth-2*inset,navHeight);
+   footerRule.frame=NSMakeRect(8,46,railWidth-16,1);
+   versionLabel.frame=NSMakeRect(inset,14,railWidth-2*inset,22);
+   navHighlight.frame=NSMakeRect(8,ui->page==MenuKind::History?first:first-step,railWidth-16,navHeight);
    ui->heading.frame=NSMakeRect(x,h-41,available-180,26);
    ui->summary.frame=NSMakeRect(w-196,h-37,180,18);
    ui->search.frame=NSMakeRect(x,h-104,left,32);
    ui->previewHeading.frame=NSMakeRect(rx,h-98,right,20);
    ui->listScroll.frame=NSMakeRect(x,88,left,h-204);
+   CGFloat center=NSMidY(ui->listScroll.frame);
+   ui->emptyTile.frame=NSMakeRect(x+floor(left/2)-24,center,48,48);
+   ui->emptyIcon.frame=NSInsetRect(ui->emptyTile.frame,10,10);
+   ui->emptyTitle.frame=NSMakeRect(x+16,center-58,left-32,46);
    ui->previewFrame.frame=NSMakeRect(rx,88,right,h-204);
    ui->textScroll.frame=ui->image.frame=NSInsetRect(ui->previewFrame.frame,5,5);
    ui->clear.frame=NSMakeRect(x,42,left,34);
@@ -290,7 +316,7 @@ Workspace::Workspace(NSWindow *window,const NativeMenuOptions &o,std::function<v
  };
  root.arrange(root.bounds.size);
  c->table.identifier=@"workspace-list";c->search.identifier=@"workspace-filter";c->preview.identifier=@"workspace-preview";c->image.identifier=@"workspace-image";c->statusLabel.identifier=@"workspace-status";
- [c filter];
+ [c selectPage:MenuKind::History];
 }
 Workspace::~Workspace(){auto c=impl_->controller;if(c->editorMounted&&c->options.workspace_snippets)c->options.workspace_snippets(0,{});c->action={};c->table.delegate=nil;c->table.dataSource=nil;c->search.delegate=nil;if(c->options.workspace_image)c->options.workspace_image(std::nullopt);[c->root removeFromSuperview];}
 void Workspace::update(MenuModel model){auto c=impl_->controller;c->model=std::move(model);if(c->page!=MenuKind::Snippets||!c->editorMounted)[c filter];}

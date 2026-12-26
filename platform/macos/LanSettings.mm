@@ -1,3 +1,4 @@
+#include "DesktopStyle.hpp"
 #include "../LanSettingsDraft.hpp"
 #include "../LocaleNative.hpp"
 #import <AppKit/AppKit.h>
@@ -19,7 +20,7 @@ struct NativeLanSettings::State : std::enable_shared_from_this<NativeLanSettings
  struct Input{LanSettingsDraft::Field field;NSControl* widget;};std::vector<Input> inputs;std::map<NSInteger,std::pair<int,std::string>> actions;
  ~State(){if(ownerCloseObserver)[NSNotificationCenter.defaultCenter removeObserver:ownerCloseObserver];if(pairingTarget)pairingTarget->closed={};[pairingPanel close];if(target){target->callback={};target->closed={};}[window close];}
  void status(std::string s){message.stringValue=ls(s);}
- Result<void> collect(){[stack.window makeFirstResponder:nil];std::map<std::string,std::string> values;for(auto& i:inputs)values[i.field.key]=i.field.check?([(NSButton*)i.widget state]==NSControlStateValueOn?"1":"0"):std::string([(NSTextField*)i.widget stringValue].UTF8String);return draft.collect(values);}
+ Result<void> collect(){[stack.window makeFirstResponder:nil];std::map<std::string,std::string> values;for(auto& i:inputs)values[i.field.key]=i.field.check?([(NSSwitch*)i.widget state]==NSControlStateValueOn?"1":"0"):std::string([(NSTextField*)i.widget stringValue].UTF8String);return draft.collect(values);}
  NSButton* button(NSString* title,int kind,std::string peer={}){auto b=[NSButton buttonWithTitle:loc(title) target:target action:@selector(clicked:)];b.tag=actions.size()+1;actions[b.tag]={kind,std::move(peer)};return b;}
  id ownerCloseObserver=nil;bool viewClosed=false;
  NSStackView* interfaceStack=nil;NSStackView* root=nil;NSStackView* discoveryStack=nil;NSButton* manualToggle=nil;NSTextField* codeField=nil;NSPanel* pairingPanel=nil;NSStackView* pairingStack=nil;CliptiqLanAction* pairingTarget=nil;
@@ -32,17 +33,17 @@ struct NativeLanSettings::State : std::enable_shared_from_this<NativeLanSettings
  NSButton* discoveryButton(const char* title,int kind,std::string value={}){auto b=[NSButton buttonWithTitle:ls(tr(title)) target:target action:@selector(clicked:)];b.tag=nextDiscoveryTag++;discoveryActions[b.tag]={kind,std::move(value)};return b;}
  void pairingView(NSStackView* container){
   using Kind=lan::PairingEvent::Kind;if(snapshot.session_id.empty())return;
-  auto name=[NSTextField wrappingLabelWithString:ls(snapshot.peer_name)];name.font=[NSFont boldSystemFontOfSize:14];[container addArrangedSubview:name];
+  auto name=[NSTextField wrappingLabelWithString:ls(snapshot.peer_name)];name.font=[NSFont systemFontOfSize:14 weight:NSFontWeightMedium];[container addArrangedSubview:name];
   if(snapshot.pairing==Kind::Incoming){[container addArrangedSubview:[NSTextField wrappingLabelWithString:loc(@"Allow this device to pair?")]];[container addArrangedSubview:discoveryButton("Allow pairing",13,snapshot.session_id)];}
   if(snapshot.pairing==Kind::Code){[container addArrangedSubview:[NSTextField wrappingLabelWithString:loc(@"Enter this code on the other computer. It expires in 2 minutes.")]];auto code=[NSTextField labelWithString:ls(snapshot.code)];code.font=[NSFont monospacedDigitSystemFontOfSize:32 weight:NSFontWeightSemibold];[container addArrangedSubview:code];}
   if(snapshot.pairing==Kind::EnterCode){[container addArrangedSubview:[NSTextField wrappingLabelWithString:loc(@"Enter the 6-digit code shown on the other computer.")]];codeField=[NSTextField new];codeField.placeholderString=loc(@"6-digit code");[codeField.widthAnchor constraintEqualToConstant:180].active=YES;[container addArrangedSubview:codeField];[container addArrangedSubview:discoveryButton("Pair device",14,snapshot.session_id)];}
   if(snapshot.pairing!=Kind::Complete&&snapshot.pairing!=Kind::Failed)[container addArrangedSubview:discoveryButton("Cancel pairing",15,snapshot.session_id)];
  }
  void discoverySection(NSStackView* host,const char* title){
-  auto line=[NSBox new];line.boxType=NSBoxSeparator;[line.widthAnchor constraintEqualToConstant:676].active=YES;[host addArrangedSubview:line];[host setCustomSpacing:16 afterView:line];
-  auto heading=[NSTextField labelWithString:ls(tr(title))];heading.font=[NSFont boldSystemFontOfSize:14];[host addArrangedSubview:heading];[host setCustomSpacing:16 afterView:heading];
+  if(host.arrangedSubviews.count){auto line=[NSBox new];line.boxType=NSBoxSeparator;[line.widthAnchor constraintEqualToConstant:676].active=YES;[host addArrangedSubview:line];[host setCustomSpacing:16 afterView:line];}
+  auto heading=[NSTextField labelWithString:ls(tr(title))];heading.font=[NSFont systemFontOfSize:14 weight:NSFontWeightMedium];[host addArrangedSubview:heading];[host setCustomSpacing:16 afterView:heading];
  }
- void discoveryHelp(const char* text){auto label=[NSTextField wrappingLabelWithString:ls(tr(text))];label.font=[NSFont systemFontOfSize:[NSFont smallSystemFontSize]];label.textColor=NSColor.secondaryLabelColor;[label.widthAnchor constraintEqualToConstant:676].active=YES;[discoveryStack addArrangedSubview:label];[discoveryStack setCustomSpacing:20 afterView:label];}
+ void discoveryHelp(const char* text){auto label=[NSTextField wrappingLabelWithString:ls(tr(text))];label.font=[NSFont systemFontOfSize:12];label.textColor=desktop::secondary();[label.widthAnchor constraintEqualToConstant:676].active=YES;[discoveryStack addArrangedSubview:label];[discoveryStack setCustomSpacing:20 afterView:label];}
  void renderDiscovery(){
   if(!discoveryStack||!discovery.snapshot)return;
   // Background discovery maintains protocol state, not detached UI graphs.
@@ -84,15 +85,20 @@ bool editing=codeField.currentEditor!=nil;std::string entered=codeField?std::str
   if(command.first>=20&&command.first<=22&&discovery.peer_options){auto p=std::find_if(snapshot.peers.begin(),snapshot.peers.end(),[&](const auto& p){return p.id==command.second;});if(p!=snapshot.peers.end())result=discovery.peer_options(p->id,command.first==20?!p->enabled:p->enabled,command.first==21?!p->send:p->send,command.first==22?!p->receive:p->receive);}
   if(command.first==17&&discovery.connect)result=discovery.connect(command.second);if(command.first==18){[pairingPanel orderOut:nil];return;}
   if(command.first==23&&discovery.remove_peer){auto removed=discovery.remove_peer(command.second);if(!removed){result=removed.error();}else{
-   [stack.window makeFirstResponder:nil];std::map<std::string,std::string> values;for(const auto& input:inputs)values[input.field.key]=input.field.check?([(NSButton*)input.widget state]==NSControlStateValueOn?"1":"0"):std::string([(NSTextField*)input.widget stringValue].UTF8String);
+   [stack.window makeFirstResponder:nil];std::map<std::string,std::string> values;for(const auto& input:inputs)values[input.field.key]=input.field.check?([(NSSwitch*)input.widget state]==NSControlStateValueOn?"1":"0"):std::string([(NSTextField*)input.widget stringValue].UTF8String);
    draft.remove(command.second);saved=removed.value();draft.config.revision=saved.revision;if(manualBuilt)build();
-   for(const auto& input:inputs){auto value=values.find(input.field.key);if(value!=values.end()){if(input.field.check)[(NSButton*)input.widget setState:value->second=="1"?NSControlStateValueOn:NSControlStateValueOff];else [(NSTextField*)input.widget setStringValue:ls(value->second)];}}
+   for(const auto& input:inputs){auto value=values.find(input.field.key);if(value!=values.end()){if(input.field.check)[(NSSwitch*)input.widget setState:value->second=="1"?NSControlStateValueOn:NSControlStateValueOff];else [(NSTextField*)input.widget setStringValue:ls(value->second)];}}
   }}
   snapshot=discovery.snapshot();if(!result)snapshot.message=result.error().message;signature=discovery_signature(snapshot);renderDiscovery();
  }
  void setupDiscovery(){
   interfaceStack=nil;root=stack;if(!discovery.snapshot){manualExpanded=true;return;}
-  discoveryStack=[NSStackView new];discoveryStack.orientation=NSUserInterfaceLayoutOrientationVertical;discoveryStack.alignment=NSLayoutAttributeLeading;discoveryStack.spacing=12;[root addArrangedSubview:discoveryStack];
+  discoveryStack=[NSStackView new];discoveryStack.orientation=NSUserInterfaceLayoutOrientationVertical;discoveryStack.alignment=NSLayoutAttributeLeading;discoveryStack.spacing=12;
+  if(embedded){
+    auto group=desktop::section(root);
+    [group addArrangedSubview:discoveryStack];
+    discoveryStack.edgeInsets=NSEdgeInsetsMake(4,0,12,0);
+  }else [root addArrangedSubview:discoveryStack];
   discoverySection(root,"More connection options");
   manualToggle=[NSButton buttonWithTitle:loc(@"Advanced settings") target:target action:@selector(clicked:)];manualToggle.buttonType=NSButtonTypePushOnPushOff;manualToggle.tag=9000;[root addArrangedSubview:manualToggle];
   stack=[NSStackView new];stack.orientation=NSUserInterfaceLayoutOrientationVertical;stack.alignment=NSLayoutAttributeLeading;stack.spacing=12;[root addArrangedSubview:stack];manualExpanded=false;stack.hidden=YES;snapshot=discovery.snapshot();signature=discovery_signature(snapshot);renderDiscovery();
@@ -100,7 +106,12 @@ bool editing=codeField.currentEditor!=nil;std::string entered=codeField?std::str
  void build(){manualBuilt=true;for(NSView* v in [stack.arrangedSubviews copy]){[stack removeArrangedSubview:v];[v removeFromSuperview];}inputs.clear();actions.clear();
  if(discovery.snapshot){interfaceStack=[NSStackView new];interfaceStack.orientation=NSUserInterfaceLayoutOrientationVertical;interfaceStack.alignment=NSLayoutAttributeLeading;interfaceStack.spacing=8;[stack addArrangedSubview:interfaceStack];renderDiscovery();}
  auto info=[NSTextField wrappingLabelWithString:loc(@"Changes take effect only after Save. No peers means LAN is off.")];[stack addArrangedSubview:info];
- for(auto& f:draft.fields()){auto section=draft.section(f);if(!section.empty()){auto divider=[NSBox new];divider.boxType=NSBoxSeparator;[divider.widthAnchor constraintEqualToConstant:676].active=YES;[stack addArrangedSubview:divider];auto heading=[NSTextField labelWithString:ls(section)];heading.font=[NSFont boldSystemFontOfSize:14];[stack addArrangedSubview:heading];}auto row=[NSStackView new];row.orientation=NSUserInterfaceLayoutOrientationHorizontal;row.spacing=16;auto label=[NSTextField wrappingLabelWithString:ls(f.label)];[label.widthAnchor constraintEqualToConstant:330].active=YES;[row addArrangedSubview:label];NSControl* w=nil;if(f.check){auto b=[NSButton checkboxWithTitle:@"" target:nil action:nil];b.state=f.value=="1"?NSControlStateValueOn:NSControlStateValueOff;w=b;}else{NSTextField* e=f.secret?[NSSecureTextField new]:[NSTextField new];e.stringValue=ls(f.value);[e.widthAnchor constraintEqualToConstant:330].active=YES;w=e;}[row addArrangedSubview:w];[stack addArrangedSubview:row];inputs.push_back({f,w});auto help=[NSTextField wrappingLabelWithString:ls(LanSettingsDraft::explanation(f))];help.font=[NSFont systemFontOfSize:[NSFont smallSystemFontSize]];help.textColor=NSColor.secondaryLabelColor;[help.widthAnchor constraintEqualToConstant:676].active=YES;[stack addArrangedSubview:help];if(f.secret){auto peer=f.key.substr(0,f.key.size()-4);auto buttons=[NSStackView new];buttons.orientation=NSUserInterfaceLayoutOrientationHorizontal;buttons.spacing=12;[buttons addArrangedSubview:button(@"Generate key",1,peer)];[buttons addArrangedSubview:button(@"Copy key",2,peer)];[buttons addArrangedSubview:button(@"Remove peer",3,peer)];[stack addArrangedSubview:buttons];}}
+ for(auto& f:draft.fields()){auto section=draft.section(f);if(!section.empty()){auto divider=[NSBox new];divider.boxType=NSBoxSeparator;[divider.widthAnchor constraintEqualToConstant:676].active=YES;[stack addArrangedSubview:divider];auto heading=[NSTextField labelWithString:ls(section)];heading.font=[NSFont systemFontOfSize:14 weight:NSFontWeightMedium];[stack addArrangedSubview:heading];}auto row=[NSStackView new];row.orientation=NSUserInterfaceLayoutOrientationHorizontal;row.spacing=16;auto label=[NSTextField wrappingLabelWithString:ls(f.label)];[row addArrangedSubview:label];NSControl* w=nil;if(f.check){auto b=[NSSwitch new];b.state=f.value=="1"?NSControlStateValueOn:NSControlStateValueOff;w=b;}else{NSTextField* e=f.secret?[NSSecureTextField new]:[NSTextField new];e.stringValue=ls(f.value);[e.widthAnchor constraintEqualToConstant:330].active=YES;w=e;}[label.widthAnchor constraintEqualToConstant:f.check?660-w.fittingSize.width:330].active=YES;
+ w.accessibilityLabel=label.stringValue;
+ [row addArrangedSubview:w];
+ [stack addArrangedSubview:row];
+ [stack setCustomSpacing:4 afterView:row];
+ inputs.push_back({f,w});auto help=[NSTextField wrappingLabelWithString:ls(LanSettingsDraft::explanation(f))];help.font=[NSFont systemFontOfSize:12];help.textColor=desktop::secondary();[help.widthAnchor constraintEqualToConstant:676].active=YES;[stack addArrangedSubview:help];if(f.secret){auto peer=f.key.substr(0,f.key.size()-4);auto buttons=[NSStackView new];buttons.orientation=NSUserInterfaceLayoutOrientationHorizontal;buttons.spacing=12;[buttons addArrangedSubview:button(@"Generate key",1,peer)];[buttons addArrangedSubview:button(@"Copy key",2,peer)];[buttons addArrangedSubview:button(@"Remove peer",3,peer)];[stack addArrangedSubview:buttons];}}
  auto buttons=[NSStackView new];buttons.orientation=NSUserInterfaceLayoutOrientationHorizontal;buttons.spacing=16;auto add=button(@"Add peer",4);add.enabled=draft.config.peers.size()<16;[buttons addArrangedSubview:add];[buttons addArrangedSubview:button(@"Save",5)];[buttons addArrangedSubview:button(@"Cancel",6)];[stack addArrangedSubview:buttons];message=[NSTextField wrappingLabelWithString:loc(@"Ready. Pair keys are stored securely after Save.")];[stack addArrangedSubview:message];}
  Result<void> apply(){
   if(discovery.snapshot&&!manualBuilt)return {};
