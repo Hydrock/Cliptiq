@@ -11,6 +11,7 @@ constexpr int WorkspaceQuit = 7108;
 class Workspace {
   HWND owner_, history_, snippets_, settings_, filter_, list_, heading_,
        summary_, preview_heading_, preview_, image_, copy_, erase_, clear_, quit_, status_;
+  HWND update_ = nullptr;
   HWND snippet_panel_ = nullptr;
   bool editor_mounted_ = false;
   HFONT font_ = nullptr, title_font_ = nullptr, bold_font_ = nullptr;
@@ -49,6 +50,7 @@ public:
   void update(MenuModel);
   Result<void> select_page(MenuKind);
   void status(const std::string&);
+  void set_update_version(const std::string&);
   bool message(UINT,WPARAM,LPARAM,LRESULT&);
   bool key(MSG&);
 };

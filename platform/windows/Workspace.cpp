@@ -6,7 +6,7 @@
 namespace cliptiq::windows {
 using namespace style;
 namespace {
-constexpr int History=7101,Snippets=7102,Settings=7103,Copy=7105,Erase=7106,Clear=7107,Filter=7109,List=7110;
+constexpr int History=7101,Snippets=7102,Settings=7103,Copy=7105,Erase=7106,Clear=7107,Filter=7109,List=7110,Update=7111;
 LRESULT CALLBACK panel_proc(HWND w,UINT m,WPARAM wp,LPARAM lp,UINT_PTR id,DWORD_PTR){
  if(m==WM_SIZE){if(auto child=GetWindow(w,GW_CHILD)){RECT r{};GetClientRect(w,&r);MoveWindow(child,0,0,r.right,r.bottom,TRUE);}}
  if(m==WM_NCDESTROY)RemoveWindowSubclass(w,panel_proc,id);
@@ -56,6 +56,8 @@ Workspace::Workspace(HWND owner,const NativeMenuOptions& options,std::function<v
  settings_=control(L"BUTTON",L"Настройки",BS_OWNERDRAW|WS_TABSTOP,Settings);
 
  quit_=control(L"BUTTON",L"Выйти из Cliptiq",BS_OWNERDRAW|WS_TABSTOP,WorkspaceQuit);
+ update_=control(L"BUTTON",L"",BS_OWNERDRAW|WS_TABSTOP,Update);
+ ShowWindow(update_,SW_HIDE);
  heading_=control(L"STATIC",L"История буфера",SS_CENTERIMAGE|SS_ENDELLIPSIS,7192);SendMessageW(heading_,WM_SETFONT,reinterpret_cast<WPARAM>(title_font_),TRUE);
  summary_=control(L"STATIC",L"",SS_CENTERIMAGE|SS_RIGHT,7193);
  filter_=control(L"EDIT",L"",WS_TABSTOP|ES_AUTOHSCROLL,Filter);
@@ -124,6 +126,7 @@ void Workspace::layout(unsigned dpi){
  place(snippets_,px(8),top+px(46),px(184),px(36));
  place(settings_,px(8),footer_-px(84),px(184),px(36));
  place(quit_,px(8),footer_-px(46),px(184),px(36));
+ place(update_,px(12),footer_+px(12),px(176),px(34));
  place(heading_,left,panel_.top+1,right-left-px(156),px(56)-1);
  place(summary_,right-px(154),panel_.top+1,px(154),px(56)-1);
  place(snippet_panel_,left,top+px(16),right-left,footer_-top-px(32));
@@ -207,6 +210,20 @@ void Workspace::selected(){
   bitmap_=CreateDIBSection(nullptr,&info,DIB_RGB_COLORS,&pixels,nullptr,0);if(bitmap_){auto out=static_cast<unsigned char*>(pixels);for(size_t i=0;i<image->rgba.size();i+=4){unsigned a=image->rgba[i+3];out[i]=(image->rgba[i+2]*a+255*(255-a))/255;out[i+1]=(image->rgba[i+1]*a+255*(255-a))/255;out[i+2]=(image->rgba[i]*a+255*(255-a))/255;out[i+3]=255;}ShowWindow(preview_,SW_HIDE);ShowWindow(image_,SW_SHOW);InvalidateRect(image_,nullptr,TRUE);}
  }}
 }
+void Workspace::set_update_version(const std::string& version){
+ if(version.empty()){
+  if(GetFocus()==update_)SetFocus(settings_);
+  ShowWindow(update_,SW_HIDE);
+  SetWindowTextW(update_,L"");
+ }else{
+  auto caption=L"Обновить до "+wide(version);
+  SetWindowTextW(update_,caption.c_str());
+  ShowWindow(update_,SW_SHOWNA);
+  InvalidateRect(update_,nullptr,FALSE);
+ }
+ RECT footer{0,footer_,panel_.left,panel_.bottom};
+ InvalidateRect(owner_,&footer,FALSE);
+}
 void Workspace::status(const std::string& s){SetWindowTextW(status_,wide(s).c_str());InvalidateRect(status_,nullptr,FALSE);}
 void Workspace::execute(bool erase){
  if(page_==MenuKind::Snippets&&editor_mounted_)return;
@@ -229,6 +246,10 @@ bool Workspace::message(UINT msg,WPARAM wp,LPARAM lp,LRESULT& result){
   if(id==Filter&&HIWORD(wp)==EN_CHANGE){filter();result=0;return true;}
   if(HIWORD(wp)!=BN_CLICKED)return false;
   if(id==History||id==Snippets){select_page(id==History?MenuKind::History:MenuKind::Snippets);}
+  else if(id==Update){
+   if(reinterpret_cast<HWND>(lp)==update_&&IsWindowVisible(update_))
+    action_({MenuAction::DownloadUpdates,"",model_.revision});
+  }
   else if(id==Copy)execute(false);else if(id==Erase)execute(true);
   else if(id==Settings||id==Clear||id==WorkspaceQuit){auto action=id==Settings?MenuAction::OpenSettings:id==Clear?MenuAction::ClearHistory:MenuAction::Quit;action_({action,"",model_.revision});}
   else return false;result=0;return true;
@@ -347,8 +368,10 @@ void Workspace::paint(HDC dc){
  box(dc,panel_,bg,border,px(8));
  for(int y:{int(panel_.top)+px(56),footer_})
   fill(dc,{panel_.left+1,y,panel_.right-1,y+1},high_contrast_?border:line);
- auto version=L"v"+wide(CLIPTIQ_VERSION);
- draw(dc,small_font_,muted,{px(16),footer_,panel_.left,panel_.bottom},version.c_str());
+ if(!(GetWindowLongPtrW(update_,GWL_STYLE)&WS_VISIBLE)){
+  auto version=L"v"+wide(CLIPTIQ_VERSION);
+  draw(dc,small_font_,muted,{px(16),footer_,panel_.left,panel_.bottom},version.c_str());
+ }
  if(page_==MenuKind::Snippets&&editor_mounted_)return;
  box(dc,entries_,bg,high_contrast_?border:line,px(8));
  box(dc,detail_,bg,high_contrast_?border:line,px(8));
@@ -366,14 +389,18 @@ void Workspace::button(const DRAWITEMSTRUCT& d){
  const bool active=(d.hwndItem==history_&&page_==MenuKind::History)||
                    (d.hwndItem==snippets_&&page_==MenuKind::Snippets);
  const bool pressed=d.itemState&ODS_SELECTED, disabled=d.itemState&ODS_DISABLED;
- const auto bg=high_contrast_?GetSysColor(COLOR_WINDOW):nav?shell:paper;
- const auto fg=high_contrast_?GetSysColor(disabled?COLOR_GRAYTEXT:active||pressed?COLOR_HIGHLIGHTTEXT:COLOR_WINDOWTEXT):
-               disabled?RGB(142,142,142):active||d.hwndItem==copy_?ink:secondary;
+ const bool update=d.hwndItem==update_;
+ const auto bg=high_contrast_?GetSysColor(COLOR_WINDOW):(nav||update)?shell:paper;
+ const auto fg=high_contrast_?GetSysColor(disabled?COLOR_GRAYTEXT:active||pressed||update?COLOR_HIGHLIGHTTEXT:COLOR_WINDOWTEXT):
+               disabled?RGB(142,142,142):update?paper:active||d.hwndItem==copy_?ink:secondary;
  RECT r=d.rcItem;
  fill(dc,r,bg);
  if(high_contrast_){
-  if(active||pressed)fill(dc,r,GetSysColor(COLOR_HIGHLIGHT));
+  if(active||pressed||update)fill(dc,r,GetSysColor(COLOR_HIGHLIGHT));
   else if(!nav)FrameRect(dc,&r,GetSysColorBrush(COLOR_WINDOWTEXT));
+ }else if(update){
+  auto color=pressed?RGB(52,70,184):accent;
+  box(dc,r,color,color,px(6));
  }else if(pressed||active){
   box(dc,r,RGB(231,231,231),RGB(231,231,231),px(6));
  }else if(d.hwndItem==copy_){
@@ -390,8 +417,8 @@ void Workspace::button(const DRAWITEMSTRUCT& d){
   draw(dc,font_,fg,r,label);
  }else{
   SetBkMode(dc,TRANSPARENT);SetTextColor(dc,fg);
-  SelectObject(dc,d.hwndItem==copy_?bold_font_:font_);
-  DrawTextW(dc,label,-1,&r,DT_SINGLELINE|DT_CENTER|DT_VCENTER|DT_NOPREFIX);
+  SelectObject(dc,update||d.hwndItem==copy_?bold_font_:font_);
+  DrawTextW(dc,label,-1,&r,DT_SINGLELINE|DT_CENTER|DT_VCENTER|DT_NOPREFIX|DT_END_ELLIPSIS);
  }
  if((d.itemState&ODS_FOCUS)&&!(d.itemState&ODS_NOFOCUSRECT)){
   r=d.rcItem;InflateRect(&r,-3,-3);DrawFocusRect(dc,&r);

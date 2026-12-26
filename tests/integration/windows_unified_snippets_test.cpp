@@ -18,13 +18,32 @@ int main(){try{
  auto store=take(open_store(path.u8string()));auto folder=take(create_folder(store,"Folder"));
  Snippet doc;doc.folder_id=folder;doc.title="Snippet";doc.content="Before";doc.enabled=false;auto id=take(save_snippet(store,doc));
  auto session=std::make_shared<SnippetEditorSession>(store);check(bool(session->reload()),"reload");check(bool(session->select(SnippetItemId{SnippetItemKind::Snippet,id})),"select");
- NativeSnippetEditor editor;unsigned copies=0,mounts=0;std::string copied;
+ NativeSnippetEditor editor;unsigned copies=0,mounts=0,updates=0;std::string copied;
  NativeMenuOptions options;options.workspace_enabled=true;options.start_hidden=true;
  options.workspace_snippets=[&](std::uintptr_t parent,std::function<void(const SnippetId&)>){if(!parent){editor.unmount();return Result<void>{};}++mounts;return editor.show_embedded(session,parent,[&](const SnippetId& value){check(value==id,"wrong copied id");copied=session->content();++copies;});};
  options.workspace_can_close=[&]{return editor.can_close();};
  options.windows_message_filter=[&](std::uintptr_t m){return editor.pre_translate(m);};
- NativeMenu ui(options,[](MenuCommand){});check(bool(ui.initialize()),"initialize");check(bool(ui.show_workspace(MenuKind::Snippets)),"open snippets");
+ NativeMenu ui(options,[&](MenuCommand command){
+  if(command.action==MenuAction::DownloadUpdates)++updates;
+ });
+ check(bool(ui.initialize()),"initialize");
+ ui.set_update_tag("windows-v4000.1.7");
+ check(bool(ui.show_workspace(MenuKind::Snippets)),"open snippets");
  auto root=reinterpret_cast<HWND>(ui.native_handles().window);auto panel=reinterpret_cast<HWND>(editor.native_handle());
+ auto update=GetDlgItem(root,7111);
+ check(update&&IsWindowVisible(update),"cached update shown on opening snippets");
+ auto caption=[&]{wchar_t label[128]{};GetWindowTextW(update,label,128);return std::wstring(label);};
+ check(caption()==L"Обновить до 4000.1.7","Windows tag must display a plain version");
+ SendMessageW(update,BM_CLICK,0,0);
+ check(updates==1,"click must invoke the existing update command once");
+ ui.set_update_tag("v4000.2.0");
+ check(caption()==L"Обновить до 4000.2.0","replace an already advertised release");
+ ui.set_update_tag("");
+ check(!IsWindowVisible(update),"hide update when the feed is current");
+ SendMessageW(root,WM_COMMAND,MAKEWPARAM(7111,BN_CLICKED),reinterpret_cast<LPARAM>(update));
+ check(updates==1,"hidden update must be inert");
+ ui.set_update_tag("v" CLIPTIQ_VERSION);
+ check(!IsWindowVisible(update),"installed release is not an update");
  check(!GetDlgItem(panel,512),"reload button must be absent");
  check(panel&&IsChild(root,panel)&&GetAncestor(panel,GA_ROOT)==root,"editor must be a child of main window");check(!GetDlgItem(root,7104),"duplicate sidebar editor entry");
  auto body=GetDlgItem(panel,504);check(body&&IsWindowEnabled(body),"editable snippet including disabled items");
@@ -51,8 +70,11 @@ int main(){try{
  check(copies==1&&copied=="Newest unsaved text","copy must wait for current draft to persist");
  SendMessageW(root,WM_COMMAND,MAKEWPARAM(7101,BN_CLICKED),0);check(!IsWindowVisible(panel),"history hides editor");
  check(IsWindowVisible(GetDlgItem(root,7110)),"history list visible");
+ ui.set_update_tag("windows-v4000.3.0");
+ check(IsWindowVisible(update)&&caption()==L"Обновить до 4000.3.0","live check on history");
  check(bool(ui.show_workspace(MenuKind::Snippets)),"reopen snippets");check(mounts==1&&reinterpret_cast<HWND>(editor.native_handle())==panel,"page switches reuse editor");
  check(session->content()=="Newest unsaved text","switch retains content");
+ check(IsWindowVisible(update),"update remains available on page change");
  check(bool(ui.update({})),"refresh menu");
  auto hiddenCopy=GetDlgItem(root,7105);SendMessageW(root,WM_COMMAND,MAKEWPARAM(7105,BN_CLICKED),reinterpret_cast<LPARAM>(hiddenCopy));check(copies==1,"hidden history Copy must be inert");check(reinterpret_cast<HWND>(editor.native_handle())==panel,"model refresh must not rebuild editor");
  {
