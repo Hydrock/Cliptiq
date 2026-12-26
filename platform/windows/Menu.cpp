@@ -8,6 +8,7 @@
 // clang-format on
 #include "cliptiq/native_menu.hpp"
 #include "Workspace.hpp"
+#include "cliptiq/update.hpp"
 #include "ApplicationIcon.hpp"
 #include <algorithm>
 #include <map>
@@ -74,7 +75,7 @@ struct NativeMenu::State : std::enable_shared_from_this<State> {
   HWND window = nullptr, tip = nullptr, popup_window = nullptr;
   HMENU menu = nullptr;
   HICON icon = nullptr;
-  bool update_available = false;
+  std::string update_version;
   HFONT font = nullptr;
   unsigned dpi = 96;
   std::vector<HBITMAP> bitmaps;
@@ -109,6 +110,7 @@ struct NativeMenu::State : std::enable_shared_from_this<State> {
     if (!workspace) {
       workspace = std::make_unique<windows::Workspace>(window, options,
         [this](MenuCommand command) { if(callback)callback(std::move(command)); }, provider);
+      workspace->set_update_version(update_version);
       if (options.workspace_model) {
         auto full = options.workspace_model();
         if(full) workspace->update(std::move(full.value()));
@@ -258,7 +260,7 @@ struct NativeMenu::State : std::enable_shared_from_this<State> {
                  L"Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize",
                  L"SystemUsesLightTheme", RRF_RT_REG_DWORD, nullptr, &light, &bytes);
     auto pixels = paperclip_icon(unsigned(GetSystemMetricsForDpi(SM_CXSMICON, dpi)),
-                                 update_available, light == 0);
+                                 !update_version.empty(), light == 0);
     auto b = bitmap(pixels);
     Bytes mask_bits(((pixels.width+15)/16)*2*pixels.height,0);
     auto mask = CreateBitmap(pixels.width,pixels.height,1,1,mask_bits.data());
@@ -333,7 +335,7 @@ struct NativeMenu::State : std::enable_shared_from_this<State> {
     AppendMenuW(context,MF_STRING,1,lw(L"Open Cliptiq"));
     AppendMenuW(context,MF_STRING,2,lw(L"Settings"));
     AppendMenuW(context,MF_STRING,4,lw(L"Check for Updates…"));
-    if(update_available) AppendMenuW(context,MF_STRING,5,lw(L"Update"));
+    if(!update_version.empty()) AppendMenuW(context,MF_STRING,5,lw(L"Update"));
     AppendMenuW(context,MF_STRING,3,lw(L"Quit"));
     POINT point{};GetCursorPos(&point);
     auto previous=GetForegroundWindow();
@@ -623,9 +625,15 @@ Result<void> NativeMenu::set_options(NativeMenuOptions options) {
 }
 void NativeMenu::set_update_tag(const std::string& tag) {
   auto s = state_;
-  if (s->update_available == !tag.empty()) return;
-  s->update_available = !tag.empty();
-  if (s->status.tray_available) s->update_tray_icon(true);
+  // GitHub releases use either windows-vX.Y.Z or vX.Y.Z.
+  auto version = tag.rfind("windows-v", 0) == 0 ? tag.substr(8) : tag;
+  if (!newer_release_tag(version, CLIPTIQ_VERSION)) version.clear();
+  if (!version.empty() && version.front() == 'v') version.erase(0, 1);
+  if (s->update_version == version) return;
+  const bool icon_changed = s->update_version.empty() != version.empty();
+  s->update_version = version;
+  if (s->workspace) s->workspace->set_update_version(version);
+  if (icon_changed && s->status.tray_available) s->update_tray_icon(true);
 }
 Result<void> NativeMenu::set_tray_style(TrayStyle t) {
   auto s = state_;
