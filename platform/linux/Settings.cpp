@@ -8,6 +8,7 @@ struct NativeSettings::State : std::enable_shared_from_this<State> {
   GtkWidget *window = nullptr, *message = nullptr;
   Settings settings;
   std::function<void(void*)> advanced;
+  std::function<void()> update_check;
   std::function<void()> snippet_security;
   std::function<Result<void>(Settings)> apply;
   std::function<Result<void>(const HotkeyMap &)> authorize;
@@ -185,6 +186,16 @@ NativeSettings::show(Settings settings, const Capabilities &caps,
         s.get());
     gtk_grid_attach(GTK_GRID(grids[4]), authorize, 0, rows[4]++, 2, 1);
   }
+  if (s->update_check) {
+    constexpr int page = int(SettingsGroup::Updates);
+    auto button = gtk_button_new_with_label(lc("Check for Updates"));
+    gtk_widget_set_name(button, "check-updates");
+    gtk_widget_set_halign(button, GTK_ALIGN_START);
+    g_signal_connect(button, "clicked", G_CALLBACK(+[](GtkButton*, gpointer data) {
+      static_cast<State*>(data)->update_check();
+    }), s.get());
+    gtk_grid_attach(GTK_GRID(grids[page]), button, 0, rows[page]++, 2, 1);
+  }
   s->message = gtk_label_new(
       lc("Shortcut fields record Ctrl/Alt/Super chords; Backspace clears "
          "optional bindings. Conflicts keep prior settings."));
@@ -241,6 +252,7 @@ bool NativeSettings::confirm_clear() const {
   return confirmed;
 }
 void NativeSettings::advanced(std::function<void(void*)> cb) { state_->advanced=std::move(cb); }
+void NativeSettings::update_check(std::function<void()> cb) { state_->update_check=std::move(cb); }
 void NativeSettings::snippet_security(std::function<void()> cb) { state_->snippet_security=std::move(cb); }
 void NativeSettings::sound_preview(std::function<void(bool, int)>) {}
 void NativeSettings::status(const std::string &value) {

@@ -27,6 +27,7 @@ public:
 #endif
   const std::string& available_tag() const { return available_tag_; }
 #if defined(__APPLE__) || defined(_WIN32)
+  bool last_check_succeeded() const { return successful_; }
   void present_result();
   std::function<bool()> can_restart;
   void install_update();
@@ -41,7 +42,6 @@ public:
   Result<void> check_now(bool automatic=false);
   void preferences(bool automatic,std::int64_t interval);
   std::string status() const;
-  Result<void> export_diagnostics();
   Result<void> open_download();
 };
 }

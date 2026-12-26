@@ -59,6 +59,7 @@ public:
 #ifdef __APPLE__
   void change_master_password(std::function<void()>);
 #endif
+  void update_check(std::function<void()>);
   void snippet_security(std::function<void()>);
 #ifdef __APPLE__
   void advanced_apply(std::function<Result<void>()>);

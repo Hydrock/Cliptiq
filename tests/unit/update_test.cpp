@@ -51,12 +51,10 @@ int main() {try {
   CHECK(edit_settings(s,{{"updates_auto","1"},{"updates_interval","86400"}}));CHECK(!edit_settings(s,{{"updates_interval","12"}}));
   CHECK(save_update_attempt(store.value(),123));CHECK(last_update_attempt(store.value()).value()==123);
   auto loaded=load_settings(store.value());CHECK(loaded);CHECK(save_settings(store.value(),loaded.value()));CHECK(last_update_attempt(store.value()).value()==123);
-  auto diagnostic=local_diagnostics();CHECK(diagnostic.find("clipboard")==std::string::npos);CHECK(diagnostic.find("http")==std::string::npos);CHECK(diagnostic.size()<4096);
-  auto menu=build_menu(store.value(),MenuKind::Main);CHECK(menu); bool check=false,diag=false;
-  for(auto &i:menu.value().items){check|=i.action==MenuAction::CheckUpdates;diag|=i.action==MenuAction::ExportDiagnostics;}
-  CHECK(!check&&!diag); // Service commands no longer belong in the quick popup.
+  auto menu=build_menu(store.value(),MenuKind::Main);CHECK(menu); bool check=false,download=false;
+  for(auto &i:menu.value().items){check|=i.action==MenuAction::CheckUpdates;download|=i.action==MenuAction::DownloadUpdates;}
+  CHECK(!check&&!download); // Service commands no longer belong in the quick popup.
   CHECK(validate_menu_command(store.value(),{MenuAction::CheckUpdates,"",0}));
-  CHECK(validate_menu_command(store.value(),{MenuAction::ExportDiagnostics,"",0}));
   CHECK(newer_release_tag("v1.10.0", "1.9.8"));
   CHECK(newer_release_tag("2.0.0", "v1.10.0"));
   for (auto tag : {"v0.1.0", "v0.0.9", "v2.0.0-beta", "v02.0.0", "1.0.0/evil", "v1.0.0?x"})
@@ -67,5 +65,5 @@ int main() {try {
   CHECK(!release_hint("<feed><entry><id>https://evil/x/0.2.0</id></entry></feed>","0.1.0"));
   CHECK(!release_hint("<feed><entry><id>https://github.com/Hydrock/Cliptiq/releases/tag/v0.0.1</id></entry></feed>","0.1.0"));
   CHECK(release_hint("<feed><entry><id>tag:github.com,2008:Repository/1/v0.2.0</id><link rel='alternate' href='https://github.com/Hydrock/Cliptiq/releases/tag/v0.2.0'/></entry></feed>","0.1.0"));
-  std::cout<<"update policy, authentication boundaries, schedule, settings and redacted diagnostics passed\n";
+  std::cout<<"update policy, authentication boundaries, schedule and settings passed\n";
 }catch(const std::exception&e){std::cerr<<e.what()<<'\n';return 1;}}

@@ -28,6 +28,23 @@ int main(){try{
  check(!GetDlgItem(panel,512),"reload button must be absent");
  check(panel&&IsChild(root,panel)&&GetAncestor(panel,GA_ROOT)==root,"editor must be a child of main window");check(!GetDlgItem(root,7104),"duplicate sidebar editor entry");
  auto body=GetDlgItem(panel,504);check(body&&IsWindowEnabled(body),"editable snippet including disabled items");
+ auto outline=GetDlgItem(panel,501);
+ auto toggle=GetDlgItem(panel,503);
+ auto checkLayout=[&](int width,int height){
+  auto dpi=GetDpiForWindow(root);
+  SetWindowPos(root,nullptr,0,0,MulDiv(width,dpi,96),MulDiv(height,dpi,96),SWP_NOMOVE|SWP_NOZORDER);
+  check(bool(ui.process_events(0)),"resize snippets");
+  RedrawWindow(panel,nullptr,nullptr,RDW_INVALIDATE|RDW_UPDATENOW|RDW_ALLCHILDREN);
+  auto bounds=[&](int id){RECT rect{};check(GetWindowRect(GetDlgItem(panel,id),&rect),"missing editor control");return rect;};
+  check(bounds(501).right<bounds(504).left,"tree and content separated");
+  check(bounds(503).bottom<bounds(504).top,"menu toggle above editor");
+  check(bounds(513).right<bounds(515).left,"save state and copy separated");
+  check(bounds(509).right<=bounds(510).left||bounds(509).bottom<bounds(510).top,"toolbar groups separated");
+  check(bool(TreeView_GetCheckState(outline,TreeView_GetRoot(outline)))==session->folders().front().enabled,"folder check state");
+  check(!TreeView_GetCheckState(outline,TreeView_GetSelection(outline))&&
+        SendMessageW(toggle,BM_GETCHECK,0,0)==BST_UNCHECKED,"disabled snippet check state");
+ };
+ checkLayout(880,580);checkLayout(1040,680);
  wchar_t initialText[32]{};GetWindowTextW(body,initialText,32);check(std::wstring(initialText)==L"Before","initial snippets loaded from database");
  SetWindowTextW(body,L"Newest unsaved text");SendMessageW(panel,WM_COMMAND,MAKEWPARAM(515,BN_CLICKED),0);
  for(int i=0;i<150&&!copies;++i){ui.process_events(0);editor.process_events();std::this_thread::sleep_for(std::chrono::milliseconds(10));}
@@ -43,10 +60,25 @@ int main(){try{
  check(dpiHost!=nullptr,"DPI host");
  {windows::Workspace page(dpiHost,{},[](MenuCommand){},{});auto heading=GetDlgItem(dpiHost,7192);LOGFONTW before{},after{};
  GetObjectW(reinterpret_cast<HFONT>(SendMessageW(heading,WM_GETFONT,0,0)),sizeof(before),&before);
- unsigned nextDpi=before.lfHeight==-MulDiv(11,144,72)?192:144;page.layout(nextDpi);check(GetDlgItem(dpiHost,7192)==heading,"DPI must retain controls");
+ unsigned nextDpi=before.lfHeight==-MulDiv(18,144,96)?192:144;page.layout(nextDpi);check(GetDlgItem(dpiHost,7192)==heading,"DPI must retain controls");
  GetObjectW(reinterpret_cast<HFONT>(SendMessageW(heading,WM_GETFONT,0,0)),sizeof(after),&after);
- check(after.lfHeight==-MulDiv(11,nextDpi,72),"DPI must update font in place");}
+ check(after.lfHeight==-MulDiv(18,nextDpi,96),"DPI must update font in place");}
  DestroyWindow(dpiHost);
+ }
+ {
+  NativeSnippetEditor separate;
+  auto standalone=std::make_shared<SnippetEditorSession>(store);
+  check(bool(standalone->reload()),"standalone reload");
+  check(bool(standalone->select(SnippetItemId{SnippetItemKind::Folder,folder})),"select folder");
+  check(bool(separate.show(standalone)),"open separate editor");
+  auto win=reinterpret_cast<HWND>(separate.native_handle());
+  auto field=GetDlgItem(win,504);
+  check(!IsWindowVisible(field)&&!GetDlgItem(win,515),"folder view in separate editor");
+  auto tree=GetDlgItem(win,501);
+  TreeView_SelectItem(tree,TreeView_GetChild(tree,TreeView_GetRoot(tree)));
+  check(IsWindowVisible(field)&&IsWindowEnabled(field),"select snippet to edit");
+  check(standalone->content()=="Newest unsaved text","standalone reads saved content");
+  check(bool(separate.request_close()),"close standalone editor");
  }
  std::cout<<"PASS unified child editor, autosave copy, disabled snippet and page reuse\n";return 0;
 }catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 1;}}

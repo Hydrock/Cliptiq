@@ -1,0 +1,209 @@
+<!doctype html>
+<html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Cliptiq · Дизайн интерфейса для macOS, Windows и Linux</title>
+<style id="tokens">
+:root {
+  --shell:#fafafa; --panel:#ffffff; --group:#f8f8f8;
+  --line:#e5e5e5; --frame:#dcdcdc; --selected:#e7e7e7;
+  --ink:#171717; --secondary:#555555; --icon:#737373;
+  --accent:#485ddd; --ready:#16834a;
+  --rail:200px; --header:56px; --inset:16px; --gap:24px;
+  --row:44px; --detail:60px; --radius:8px; --small:5px;
+  --font:system-ui,-apple-system,"Segoe UI","Noto Sans",sans-serif;
+}
+</style>
+<style>
+*{box-sizing:border-box}body{margin:auto;padding:44px 22px 80px;max-width:1026px;color:var(--ink);font:15px/1.52 var(--font)}
+h1,h2,h3,p{margin:0}h1{font-size:clamp(32px,5vw,54px);line-height:1.1;letter-spacing:-.045em;margin:18px 0}
+p{color:var(--secondary);max-width:76ch}a{color:var(--accent);text-decoration:none}a:hover{text-decoration:underline}
+header,nav,.bar,.row,.label,.side,.tabs,.title,.example,.pick button{display:flex;align-items:center;gap:12px}
+header{justify-content:space-between;border-bottom:1px solid var(--line);padding-bottom:14px}
+nav{flex-wrap:wrap;gap:18px}header,code,pre,.num,figcaption{font:12px/1.6 Consolas,monospace}
+section{margin-top:44px;border-top:1px solid var(--frame);padding-top:20px}
+h2{font-size:26px;letter-spacing:-.025em;margin-bottom:10px}.num{color:var(--accent);margin-right:16px}
+h3{font-size:16px;font-weight:600;margin-bottom:5px}figure{margin:28px 0 0}figcaption{margin-top:12px;color:var(--secondary)}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;padding:0}
+button:focus-visible,summary:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.window,.demo{font:13px/20px var(--font)}.window{background:var(--shell);border:1px solid #ccc;border-radius:10px;padding:0 9px 9px 0;box-shadow:0 8px 24px #00000009}
+.title{height:36px;padding:0 8px 8px;font-size:12px;gap:6px}
+.mark{color:white;background:#181818;border-radius:4px;text-align:center;width:16px;line-height:16px}
+.layout{display:grid;grid-template-columns:var(--rail) 1fr}aside{display:flex;flex-direction:column;padding:12px 8px 0;gap:2px}
+.side,.search{height:32px;border-radius:var(--small);padding:0 8px;gap:8px;color:var(--secondary)}
+.side:hover,.tabs button:hover,.pick button:hover,.trigger:hover{background:#ededed}
+.side[aria-pressed=true]{background:var(--selected);color:var(--ink)}.side[aria-pressed=true] svg{color:var(--accent)}
+svg{width:16px;height:16px;flex:none;color:var(--icon);stroke:currentColor;stroke-width:1.4;fill:none;stroke-linecap:round;stroke-linejoin:round}
+.end{margin-left:auto}.search,.btn,.tabs button[aria-pressed=true],kbd{background:white;box-shadow:0 1px 2px #0001,inset 0 0 0 1px #0001;border-radius:var(--small)}
+.search{display:flex;align-items:center;margin-bottom:8px;font-size:12px}
+.panel{background:white;border:1px solid var(--frame);border-radius:var(--radius);min-width:0}
+.bar{height:var(--header);padding:0 var(--inset);border-bottom:1px solid var(--frame);gap:16px}
+.bar strong{font-size:18px;font-weight:600;letter-spacing:-.4px}
+.content{padding:10px var(--inset) 20px;min-height:386px}
+.label{font-size:14px;color:var(--secondary);margin:0 16px 8px}.group+.label,.group+.group{margin-top:var(--gap)}
+.group{background:var(--group);border-radius:var(--radius);box-shadow:inset 0 -1px var(--line)}
+.row{padding:8px 16px;min-height:var(--row)}.row+.row{border-top:1px solid var(--line)}
+.detail{min-height:var(--detail)}.detail>svg{align-self:flex-start;margin-top:4px}
+small{display:block;color:var(--secondary);font-size:12px;line-height:18px}.dot{width:8px;height:8px;background:var(--ready);border-radius:50%}
+.btn{padding:3px 10px;font-weight:500}.btn:hover{background:#f4f4f4}.btn:active{box-shadow:inset 0 1px 3px #0002}
+kbd{padding:1px 7px;font:11px/18px var(--font);background:linear-gradient(white,#efefed);box-shadow:0 2px 1px #0003,0 0 0 3px #0001}
+.switch{width:24px;height:16px;flex:none;background:#ddd;border:1px solid #aaa;border-radius:4px;padding:1px}
+.switch:before{content:"";display:block;width:12px;height:12px;background:white;border-radius:2px;box-shadow:0 1px 2px #0002}
+.switch[aria-checked=true]{background:var(--accent);border-color:var(--accent)}.switch[aria-checked=true]:before{margin-left:auto}
+.pick{position:relative}.trigger{padding:3px 6px;border-radius:5px;margin-right:-6px}.menu{position:absolute;top:100%;right:-8px;width:160px;padding:3px;background:var(--shell);border-radius:6px;box-shadow:0 3px 14px #0002,0 0 0 1px #0001;z-index:2}
+.menu button{width:100%;justify-content:space-between;height:30px;padding:0 12px;border-radius:4px}
+.tabs{gap:2px;padding:2px;background:var(--group);border-radius:6px;box-shadow:inset 0 0 0 1px #0001}.tabs button{padding:3px 13px;color:var(--secondary)}.tabs button[aria-pressed=true]{color:var(--ink)}
+.empty{min-height:386px;display:grid;place-content:center;text-align:center;font-size:14px;gap:3px}.empty svg{margin:0 auto 14px;width:48px;height:48px;padding:12px;background:var(--shell);border-radius:8px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:24px 40px;margin-top:22px}
+.palette{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:16px;margin-top:22px}
+.swatch{height:56px;border-radius:7px;box-shadow:inset 0 0 0 1px #0001;margin-bottom:6px}.palette code{display:block;color:var(--secondary)}
+.example{min-height:62px;margin-bottom:8px;background:var(--group);border-radius:8px;padding:10px 16px}
+table{border-collapse:collapse;width:100%;margin-top:16px;font-size:14px}td,th{text-align:left;padding:10px 8px;border-bottom:1px solid var(--line)}th{font-weight:500;color:var(--secondary)}td:nth-child(2){white-space:nowrap;font-family:Consolas,monospace}
+pre{white-space:pre-wrap;background:var(--group);padding:16px;border-radius:8px}summary{cursor:pointer;margin-top:20px}
+#sample .content{min-height:230px}#sample .grid{margin-top:0;gap:16px;align-items:start}#sample .group{margin-bottom:0}@media(min-width:741px){#sample #snippets .grid{grid-template-columns:35fr 65fr}#sample #history .grid{grid-template-columns:53fr 47fr}}#sample .group .row{flex-wrap:wrap}#sample .bar{justify-content:space-between}
+[hidden]{display:none!important}
+@media(max-width:740px){body{padding:22px 12px}header{flex-wrap:wrap}.grid,.layout{grid-template-columns:1fr}aside{flex-direction:row;flex-wrap:wrap;padding:0 6px 8px}.window{padding:0 5px 5px}.search,aside small{display:none}.row{padding:8px;gap:7px}.bar{gap:8px}.tabs button{padding:3px 6px}.content{padding:10px 8px}.row .end{flex-shrink:0}td,th{padding:7px 3px}table{font-size:12px}}
+@media print{body{padding:0}section,figure,article,tr{break-inside:avoid}*{print-color-adjust:exact}nav{display:none}}
+</style>
+<header><b>CLIPTIQ / 0.1.7</b><nav><a href="#platforms">Платформы</a><a href="#screens">Экраны</a><a href="#layout">Сетка</a><a href="#color">Цвет</a><a href="#type">Текст</a><a href="#kit">Компоненты</a><a href="#rules">Сборка</a></nav></header>
+<h1>Интерфейс Cliptiq</h1>
+<p>Один набор правил для macOS, Windows и Linux. Геометрия и цвета опираются на светлую тему Hex. Примеры ниже показывают, как применять их к истории, настройкам и редактору сниппетов Cliptiq.</p>
+<section id="platforms"><h2>Платформы</h2>
+<p>Выберите платформу для примера. Размеры в гайде заданы в логических единицах. Заголовок окна, системное меню и кнопки управления окном остаются родными для каждой ОС.</p>
+<div class="tabs" id="systems" role="group" aria-label="Платформа примера" style="margin:18px 0;width:fit-content">
+<button aria-pressed="true" data-system="mac">macOS</button><button aria-pressed="false" data-system="win">Windows</button><button aria-pressed="false" data-system="linux">Linux</button></div>
+<p id="platform-note" aria-live="polite">macOS · AppKit · Системный шрифт San Francisco. Используйте точки, SF Symbols и стандартные команды меню «Правка».</p>
+<figure id="sample" class="window" style="padding-top:10px">
+<div class="layout"><aside><strong style="padding:8px">Cliptiq</strong>
+<button class="side" data-view="history" aria-pressed="true"><i data-i="search"></i>История</button>
+<button class="side" data-view="snippets" aria-pressed="false"><i data-i="frame"></i>Сниппеты</button>
+<button class="side" data-view="preferences" aria-pressed="false"><i data-i="sliders"></i>Настройки</button></aside>
+<div class="panel" style="min-height:290px">
+<div id="history"><div class="bar"><strong>История буфера</strong><small class="end">2 записи</small></div>
+<div class="content grid"><div><div class="row"><i data-i="search"></i>Поиск <kbd class="end" id="find-key">⌘F</kbd></div>
+<div class="row detail" style="background:var(--selected);border-radius:6px">План на неделю<small class="end">Текст</small></div>
+<div class="row detail">Палитра<small class="end">Изображение</small></div></div>
+<div><div class="row"><b>Предпросмотр</b></div><div class="group" style="padding:16px">План на неделю<br><br>Проверить макеты<br>Обновить документацию</div></div></div></div>
+<div id="snippets" hidden><div class="bar"><strong>Сниппеты</strong><kbd id="undo-key" class="end">⌘Z</kbd></div>
+<div class="content grid"><div class="group"><div class="row"><b>Работа</b></div><div class="row" style="background:var(--selected)">Ответ клиенту</div><div class="row">Подпись</div></div>
+<div><div class="row">Показывать в меню<button class="switch end" role="switch" aria-label="Показывать в меню" aria-checked="true"></button></div><p>Здравствуйте!<br><br>Спасибо за обращение. Я проверю детали и отвечу до конца дня.</p></div></div></div>
+<div id="preferences" hidden><div class="bar"><strong>Обновления</strong></div><div class="content"><div class="group">
+<div class="row detail"><div>Проверять обновления автоматически<small>Проверка по расписанию</small></div><button class="switch end" role="switch" aria-label="Автоматическая проверка" aria-checked="true"></button></div>
+<div class="row">Периодичность<span class="end">Раз в неделю ﹀</span></div></div>
+<span class="btn" style="display:inline-block;margin-top:12px">Проверить обновления</span></div></div>
+</div></div></figure>
+<p style="margin-top:16px">Переключайте экраны в боковом меню. Демонстрация автономна и использует вымышленные данные. Сетевые запросы и доступ к буферу обмена ей не нужны.</p></section>
+<section id="screens"><h2>Как собрать экраны Cliptiq</h2>
+<div class="grid">
+<article><h3>История</h3><p>Оставьте 200 единиц для навигации, 56 для шапки и 16 по краям рабочей области. Разделите список и предпросмотр в пропорции 53 к 47 с промежутком 16. Строка высотой 60 содержит заголовок и источник. Сохраняйте выделение при фильтрации.</p></article>
+<article><h3>Сниппеты</h3><p>Отведите дереву около 35% ширины, от 204 до 320 единиц. Высота строки дерева 32, шапки редактора 44. Показывайте название слева и переключатель справа. В узком окне переносите отмену и повтор вместе. Состояние сохранения и копирование остаются под текстом.</p></article>
+<article><h3>Настройки</h3><p>Группируйте связанные поля и пояснения. Закрепите «Применить» под прокручиваемой областью. Ручная проверка обновлений доступна даже при отключённой автоматической проверке.</p></article>
+<article><h3>Проверка перед выпуском</h3><p>Испытайте пустой список, длинные названия, клавиатурный фокус и высокий контраст. Проверьте основное окно при 880 × 580 и 1040 × 680, с масштабом 100%, 150% и 200%. Оставьте доступными прокрутку и системные команды редактирования.</p></article>
+</div></section>
+<section><h2>Исходный пример Hex</h2></section>
+<p>В длинном списке глаз движется по двум вертикалям. Слева читают названия, справа сверяют значения. Близкие параметры объединяет светло-серый фон, а между группами остаётся белое пространство.</p>
+<figure>
+<div class="window">
+<div class="title"><span class="mark">⬡</span> Hex <span class="end">─　　　 □　　　 ✕</span></div>
+<div class="layout">
+<aside>
+<div class="search"><i data-i="search"></i>Поиск настроек<span class="end">Ctrl+K</span></div>
+<button class="side" data-page="general" aria-pressed="true"><i data-i="sliders"></i>Основные</button>
+<button class="side" data-page="annotate" aria-pressed="false"><i data-i="frame"></i>Аннотации</button>
+<button class="side" data-page="labs" aria-pressed="false"><i data-i="labs"></i>Лаборатория</button>
+<small style="margin-top:auto;padding:8px">v3.9.1</small>
+</aside>
+<div class="panel">
+<div id="general">
+<div class="bar"><strong>Основные</strong></div>
+<div class="content">
+<div class="label">Состояние</div>
+<div class="group"><div class="row detail"><span class="dot"></span><div><b id="status">Включено</b><small id="hint">Для диктовки удерживайте Alt</small></div><button id="power" class="btn end">Отключить</button></div></div>
+<div class="group">
+<div class="row"><i data-i="key"></i>Клавиша диктовки<kbd class="end" id="key">Левый Alt</kbd></div>
+<div class="row"><i data-i="arrows"></i>Сторона клавиши<div class="end pick"><button class="trigger" aria-expanded="false"><span>Левая</span> ﹀</button><div class="menu" hidden><button>Левая<span>✓</span></button><button>Любая<span></span></button><button>Правая<span></span></button></div></div></div>
+<div class="row"><i data-i="lang"></i>Язык<span class="end">Русский</span></div>
+</div>
+<div class="label">Аудио</div>
+<div class="group"><div class="row detail"><i data-i="mic"></i><div>Микрофон<small>Использовать системное устройство ввода</small></div><button class="switch end" role="switch" aria-label="Системный микрофон" aria-checked="true"></button></div></div>
+</div></div>
+<div id="annotate" hidden>
+<div class="bar"><strong>Аннотации</strong><div class="tabs"><button aria-pressed="true">Список</button><button aria-pressed="false">Настройки</button></div></div>
+<div class="empty"><i data-i="frame"></i>Пока нет аннотаций<small>Здесь появятся аннотации за последние 30 дней.</small></div>
+<div class="content" hidden><div class="group"><div class="row detail"><i data-i="frame"></i><div>Аннотации<small>Нажмите F9, говорите и рисуйте.</small></div><button class="switch end" role="switch" aria-label="Аннотации" aria-checked="true"></button></div><div class="row detail"><i data-i="key"></i><div>Быстрая клавиша<small>Удерживайте во время записи</small></div><kbd class="end">F9</kbd></div></div></div>
+</div>
+<div id="labs" hidden><div class="bar"><strong>Лаборатория</strong></div><div class="content"><div class="label">Новые функции</div><div class="group"><div class="row detail"><i data-i="frame"></i><div>Распознавание текста<small>Добавлять текст из активного окна в контекст диктовки</small></div><button class="switch end" role="switch" aria-label="Распознавание текста" aria-checked="false"></button></div></div>
+<details open><summary>Аннотации</summary><div class="group" style="margin-top:10px"><div class="row detail"><i data-i="frame"></i><div>Запись экрана<small>Записывать экран под указателем</small></div><button class="switch end" role="switch" aria-label="Запись экрана" aria-checked="false"></button></div></div></details></div></div>
+</div></div></div>
+<figcaption>Интерактивный макет · Смените раздел, откройте «Левая» или нажмите переключатель. Поиск и рамка окна декоративные. Макет работает локально и не управляет Hex.</figcaption>
+</figure>
+<section id="layout"><h2><span class="num">01</span>Сетка и ритм</h2>
+<p>На снимке 983 × 791 px белая панель начинается в точке (201, 37). Левая граница группы проходит по x = 218, иконки начинаются с 234, текст с 262. Правый край элементов управления находится около x = 940. Сохраняйте эти интервалы при изменении ширины окна.</p>
+<table><thead><tr><th>Элемент</th><th>Размер, px</th><th>Как применять</th></tr></thead><tbody>
+<tr><td>Левая колонка</td><td>200</td><td>По 8 с каждой стороны, пункт 184 × 32, между пунктами 2.</td></tr>
+<tr><td>Рабочая панель</td><td>8–10</td><td>Отступ от правого и нижнего края окна. Радиус около 8.</td></tr>
+<tr><td>Шапка</td><td>56</td><td>Заголовок в 16 от края. Снизу линия в 1. Вкладки рядом с заголовком.</td></tr>
+<tr><td>Группа</td><td>16 + 16</td><td>Первый отступ от панели до группы, второй до иконки. Подпись секции выровнена по иконке.</td></tr>
+<tr><td>Строка</td><td>44 / 60</td><td>Минимальная высота без пояснения и с ним. При переносе текста строка растёт.</td></tr>
+<tr><td>Интервалы</td><td>8 / 12 / 24</td><td>От подписи до группы, от иконки до названия, между смысловыми блоками.</td></tr>
+</tbody></table></section>
+<section id="color"><h2><span class="num">02</span>Цвет и глубина</h2>
+<p>Самая светлая поверхность — рабочая панель. Группы чуть темнее. У выбранного пункта серый фон и синяя иконка. Зелёная точка сопровождает текст статуса. Тень заметнее всего у раскрытого меню.</p>
+<div class="palette" id="palette"></div>
+<details><summary>Показать CSS-переменные для реализации</summary><pre id="css"></pre></details></section>
+<section id="type"><h2><span class="num">03</span>Типографика</h2>
+<p>Для Windows подойдёт Segoe UI Variable Text с резервным Segoe UI. Размеры ниже заданы в пикселях. Первая цифра обозначает кегль, вторая — высоту строки.</p>
+<table><thead><tr><th>Образец</th><th>Размер</th><th>Роль</th></tr></thead><tbody>
+<tr><td style="font-size:18px;font-weight:600">Основные</td><td>18/24 · 600</td><td>Один заголовок на раздел.</td></tr>
+<tr><td style="color:var(--secondary)">После записи</td><td>14/20 · 400</td><td>Подпись группы. Достаточно свободного места сверху.</td></tr>
+<tr><td style="font-size:13px">Язык диктовки</td><td>13/20 · 400</td><td>Навигация и параметры. Для значений и кнопок допустимо 500.</td></tr>
+<tr><td><small>Хранить 7 дней</small></td><td>12/18 · 400</td><td>Короткое пояснение под названием.</td></tr>
+<tr><td><kbd>Left Alt</kbd></td><td>11/18 · 400</td><td>Клавиши, версия и служебные подписи.</td></tr>
+</tbody></table></section>
+<section id="kit"><h2><span class="num">04</span>Компоненты и состояния</h2>
+<div class="grid">
+<article><div class="example demo"><i data-i="sliders"></i><i data-i="key"></i><i data-i="mic"></i><i data-i="frame"></i><i data-i="labs"></i></div><h3>Контурные иконки</h3><p>Поле 16 × 16, тонкая линия около 1–1,5 px. В двухстрочной записи центр иконки совпадает с первой строкой. Значение справа центрируется по всей высоте.</p></article>
+<article><div class="example demo">Выкл.<button class="switch" role="switch" aria-label="Пример 1" aria-checked="false"></button> Вкл.<button class="switch" role="switch" aria-label="Пример 2" aria-checked="true"></button></div><h3>Мгновенный выбор</h3><p>У переключателя 24 × 16 почти прямоугольный белый бегунок 12 × 12. Положение и фон меняются вместе. Для удобства расширьте область нажатия до 32 × 32.</p></article>
+<article><div class="example demo">Язык <span class="end">Русский ﹀</span></div><h3>Список или переход</h3><p>Стрелка вниз открывает варианты на месте. В General меню шириной около 160 привязано к правому краю, пункты высотой 30, у выбранного стоит галочка. Шеврон вправо обозначает следующий уровень.</p></article>
+<article><div class="example demo">Управление<span class="end">Открыть файл</span><span class="btn">Копировать</span></div><h3>Действия</h3><p>В Output рядом стоят текстовая и белая рельефная кнопки. Дайте основной кнопке 26–30 по высоте, радиус 5 и тонкую нижнюю тень. Назовите действие глаголом.</p></article>
+<article><div class="example demo"><div class="tabs"><button aria-pressed="true">Обзор</button><button aria-pressed="false">Включено</button></div></div><h3>Локальная навигация</h3><p>В Annotate и Labs белая вкладка лежит на серой подложке высотой 30. В Labs категории стоят отдельной строкой ниже. Только текущая категория получает серую заливку.</p></article>
+<article><div class="example demo"><kbd>F9</kbd><span>Начать запись</span></div><h3>Обозначение клавиши</h3><p>Светлый градиент, двойной контур и короткая тень передают форму клавиши. В поиске сочетание Ctrl+K выглядит проще, как подсказка у правого края.</p></article>
+</div></section>
+<section id="rules"><h2><span class="num">05</span>Как собрать новый раздел</h2>
+<div class="grid">
+<article><h3>Начните с частого действия</h3><p>В General сначала видно, работает ли диктовка. Сразу за статусом идут клавиши и язык. Для другого продукта поставьте наверх то, что пользователь проверяет при каждом открытии.</p></article>
+<article><h3>Поясняйте рядом с причиной</h3><p>В Output ограничение по языку стоит под недоступной настройкой, на одной вертикали с её названием. Если условие касается одного параметра, оставьте его рядом с ним.</p></article>
+<article><h3>Сохраните шапку пустого раздела</h3><p>В Annotate доступны обе вкладки. По центру свободной области стоят плитка 48 × 48 с иконкой, короткий заголовок и пояснение о сроке хранения.</p></article>
+<article><h3>Проверьте длинные подписи</h3><p>Для русской локализации разрешите перенос слева и сохраните место для управления справа. Проверьте фокус с клавиатуры и читаемость при увеличении масштаба.</p></article>
+</div></section>
+<section><p>Основа исходного примера — светлая тема Hex 3.9.1 для Windows. Изучены General, Output, Annotate и Labs. Геометрия оценена по изображению окна. HEX-коды, гарнитура и начертания подобраны визуально. Русские примеры, компактная компоновка на узком экране и рекомендации по доступности добавлены для повторного использования.</p></section>
+<script>
+const $=s=>document.querySelector(s),all=s=>[...document.querySelectorAll(s)];
+const icons={search:'M16 16l5 5M18 10a8 8 0 1 1-16 0 8 8 0 1 1 16 0',sliders:'M2 5h5m4 0h11M2 12h12m4 0h4M2 19h7m4 0h9M7 3h4v4H7zM14 10h4v4h-4zM9 17h4v4H9z',key:'M2 4h20v16H2zM5 8h1m3 0h1m3 0h1m3 0h1M5 12h1m3 0h1m3 0h1m3 0h1M8 16h8',frame:'M3 8V4h5m8 0h5v4m0 8v4h-5m-8 0H3v-4m3-4h12',labs:'M9 3h6m-5 0v7L4 20h16l-6-10V3M8 14h8',mic:'M9 5a3 3 0 0 1 6 0v7a3 3 0 0 1-6 0zM5 11a7 7 0 0 0 14 0m-7 7v4',arrows:'M4 7h16M8 3L4 7l4 4m12 6H4m12-4 4 4-4 4',lang:'M2 5h12M8 2v3m3 0Q10 13 3 16M5 8l6 6m0 7 5-11 5 11m-8-4h6'};
+all('[data-i]').forEach(i=>i.outerHTML='<svg aria-hidden="true" viewBox="0 0 24 24"><path d="'+icons[i.dataset.i]+'"/></svg>');
+const names=['Окно','Панель','Группа','Разделитель','Рамка','Выбор','Текст','Пояснение','Иконка','Акцент','Готовность'];
+$('#css').textContent=$('#tokens').textContent.trim();
+$('#palette').innerHTML=$('#css').textContent.match(/#[0-9a-f]{6}/gi).map((v,i)=>'<div><div class="swatch" style="background:'+v+'"></div>'+names[i]+'<code>'+v.toUpperCase()+'</code></div>').join('');
+all('.side,.tabs button').forEach(b=>b.onclick=()=>{
+Array.from(b.parentElement.querySelectorAll('button')).forEach(a=>a.setAttribute('aria-pressed',a===b));
+if(b.dataset.system){
+ const platform=b.dataset.system;
+ const mac=platform==='mac';
+ $('#find-key').textContent=mac?'⌘F':'Ctrl+F';
+ $('#undo-key').textContent=mac?'⌘Z':'Ctrl+Z';
+ $('#platform-note').textContent={
+ mac:'macOS · AppKit · Системный шрифт San Francisco. Используйте точки, SF Symbols и стандартные команды меню «Правка».',
+ win:'Windows · Win32 · Segoe UI и Segoe MDL2 Assets. Пересчитывайте размеры относительно 96 DPI и обновляйте шрифты при смене монитора.',
+ linux:'Linux · GTK · Шрифт и символические иконки системной темы. Учитывайте масштаб рабочего стола и проверяйте навигацию в Wayland и X11.'
+ }[platform];
+}
+else if(b.dataset.view||b.dataset.page)b.closest('.layout').querySelectorAll('.panel>div').forEach(p=>p.hidden=p.id!==(b.dataset.view||b.dataset.page));
+else if(b.closest('#annotate')){$('#annotate .empty').hidden=!!b.previousElementSibling;$('#annotate .content').hidden=!$('#annotate .empty').hidden}
+});
+all('.switch').forEach(b=>b.onclick=()=>b.setAttribute('aria-checked',b.getAttribute('aria-checked')!=='true'));
+let active=true;
+$('#power').onclick=()=>{active=!active;$('#power').textContent=active?'Отключить':'Включить';$('#status').textContent=active?'Включено':'Выключено';$('#hint').textContent=active?'Для диктовки удерживайте Alt':'Диктовка приостановлена';$('.dot').style.background=active?'var(--ready)':'var(--icon)'};
+const menu=$('.menu'),trigger=$('.trigger'),show=v=>{menu.hidden=!v;trigger.setAttribute('aria-expanded',v)};
+trigger.onclick=()=>show(menu.hidden);
+all('.menu button').forEach((b,i)=>b.onclick=()=>{all('.menu span').forEach(t=>t.textContent='');b.lastElementChild.textContent='✓';$('.trigger span').textContent=b.firstChild.data;$('#key').textContent=['Левый Alt','Любой Alt','Правый Alt'][i];show(false);trigger.focus()});
+document.addEventListener('click',e=>{if(!e.target.closest('.pick'))show(false)});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!menu.hidden){show(false);trigger.focus()}});
+</script></html>

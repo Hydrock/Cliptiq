@@ -222,10 +222,4 @@ Result<void> NativeUpdates::open_download(){
     url = [url stringByAppendingFormat:@"/tag/%s", available_tag_.c_str()];
   if(![NSWorkspace.sharedWorkspace openURL:[NSURL URLWithString:url]])return Error{ErrorCode::Io,"Cannot open project releases"};return {};
 }
-Result<void> NativeUpdates::export_diagnostics(){
-  auto panel=NSSavePanel.savePanel;panel.nameFieldStringValue=@"Cliptiq-diagnostics.txt";
-  if([panel runModal]!=NSModalResponseOK)return {};
-  auto text=local_diagnostics();auto data=[NSData dataWithBytes:text.data() length:text.size()];
-  if(![data writeToURL:panel.URL options:NSDataWritingAtomic error:nil])return Error{ErrorCode::Io,"Cannot export local diagnostics"};return {};
-}
 }

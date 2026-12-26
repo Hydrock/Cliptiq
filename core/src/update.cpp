@@ -91,21 +91,4 @@ Result<void> save_update_attempt(Store&s,std::int64_t now){return detail::guarde
   if(now<=0)return Error{ErrorCode::InvalidArgument,"Invalid update attempt time"};
   detail::Statement q(s.connection(),"INSERT INTO settings(key,value) VALUES('update.last_attempt',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value");q.bind(1,std::to_string(now));q.done();return {};
 });}
-std::string local_diagnostics(){
-  return "Cliptiq diagnostics format 1\nversion=" CLIPTIQ_VERSION "\nplatform="
-#ifdef _WIN32
-  "windows"
-#elif defined(__APPLE__)
-  "macos"
-#else
-  "linux"
-#endif
-  "\narch="
-#if defined(__aarch64__) || defined(_M_ARM64)
-  "arm64"
-#else
-  "x86_64"
-#endif
-  "\ntelemetry=disabled\nreport=local-only\n";
-}
 }

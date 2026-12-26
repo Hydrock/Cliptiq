@@ -374,7 +374,7 @@ Result<MenuModel> build_folder_menu(Store &store, const FolderId &id,
 }
 Result<void> validate_menu_command(Store &store, const MenuCommand &c) {
   return detail::guarded<void>([&]() -> Result<void> {
-    if (c.action == MenuAction::DownloadUpdates || c.action == MenuAction::CheckUpdates || c.action == MenuAction::ExportDiagnostics || c.action == MenuAction::Quit || c.action == MenuAction::OpenSettings ||
+    if (c.action == MenuAction::DownloadUpdates || c.action == MenuAction::CheckUpdates || c.action == MenuAction::Quit || c.action == MenuAction::OpenSettings ||
         c.action == MenuAction::OpenEditor)
       return {};
     auto r = data_revision(store);
@@ -391,7 +391,7 @@ Result<void> validate_menu_command(Store &store, const MenuCommand &c) {
       sql = "SELECT 1 FROM history LIMIT 1";
     else if (c.action == MenuAction::OpenEditor ||
              c.action == MenuAction::OpenSettings ||
-             c.action == MenuAction::DownloadUpdates || c.action == MenuAction::CheckUpdates || c.action == MenuAction::ExportDiagnostics || c.action == MenuAction::Quit)
+             c.action == MenuAction::DownloadUpdates || c.action == MenuAction::CheckUpdates || c.action == MenuAction::Quit)
       return {};
     else
       return Error{ErrorCode::InvalidArgument, "Not a menu command"};

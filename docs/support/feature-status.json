@@ -584,7 +584,7 @@
       "evidence": [
         "docs/support/t15-results.md"
       ],
-      "limitation": "User accepted local-only redacted diagnostics instead of Firebase Analytics/Crashlytics. Manual desktop acceptance OPEN.",
+      "limitation": "No telemetry, crash reporting or local diagnostic export. Manual desktop acceptance OPEN.",
       "manual_acceptance": "open"
     },
     {
@@ -1273,7 +1273,7 @@
       "evidence": [
         "docs/support/t15-results.md"
       ],
-      "limitation": "User accepted local-only redacted diagnostics instead of Firebase Analytics/Crashlytics. Manual desktop acceptance OPEN.",
+      "limitation": "No telemetry, crash reporting or local diagnostic export. Manual desktop acceptance OPEN.",
       "manual_acceptance": "open"
     },
     {
@@ -1962,7 +1962,7 @@
       "evidence": [
         "docs/support/t15-results.md"
       ],
-      "limitation": "User accepted local-only redacted diagnostics instead of Firebase Analytics/Crashlytics. Manual desktop acceptance OPEN.",
+      "limitation": "No telemetry, crash reporting or local diagnostic export. Manual desktop acceptance OPEN.",
       "manual_acceptance": "open"
     },
     {
@@ -2651,7 +2651,7 @@
       "evidence": [
         "docs/support/t15-results.md"
       ],
-      "limitation": "User accepted local-only redacted diagnostics instead of Firebase Analytics/Crashlytics. Manual desktop acceptance OPEN. Full history requires compositor data-control; no generic GNOME/Wayland support claim. Paste/hotkey/tray/placement may be limited.",
+      "limitation": "No telemetry, crash reporting or local diagnostic export. Manual desktop acceptance OPEN. Full history requires compositor data-control; no generic GNOME/Wayland support claim. Paste/hotkey/tray/placement may be limited.",
       "manual_acceptance": "open"
     },
     {

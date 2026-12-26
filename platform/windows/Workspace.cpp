@@ -1,8 +1,10 @@
 #include "Workspace.hpp"
+#include "DesktopStyle.hpp"
 #include <algorithm>
 #include <string>
 #include <stdexcept>
 namespace cliptiq::windows {
+using namespace style;
 namespace {
 constexpr int History=7101,Snippets=7102,Settings=7103,Copy=7105,Erase=7106,Clear=7107,Filter=7109,List=7110;
 LRESULT CALLBACK panel_proc(HWND w,UINT m,WPARAM wp,LPARAM lp,UINT_PTR id,DWORD_PTR){
@@ -15,6 +17,17 @@ LRESULT CALLBACK preview_proc(HWND window,UINT message,WPARAM wp,LPARAM lp,UINT_
  // creates its caret during default focus handling; hide that caret once.
  auto result=DefSubclassProc(window,message,wp,lp);
  if(message==WM_SETFOCUS)HideCaret(window);
+ if((message==WM_SETTEXT||message==WM_SIZE)&&!GetPropW(window,L"Cliptiq.Measuring")){
+  SetPropW(window,L"Cliptiq.Measuring",reinterpret_cast<HANDLE>(1));
+  RECT area{};SendMessageW(window,EM_GETRECT,0,reinterpret_cast<LPARAM>(&area));
+  auto dc=GetDC(window);
+  auto old=SelectObject(dc,reinterpret_cast<HFONT>(SendMessageW(window,WM_GETFONT,0,0)));
+  TEXTMETRICW metrics{};GetTextMetricsW(dc,&metrics);
+  SelectObject(dc,old);ReleaseDC(window,dc);
+  auto lines=SendMessageW(window,EM_GETLINECOUNT,0,0);
+  ShowScrollBar(window,SB_VERT,lines*metrics.tmHeight>area.bottom-area.top);
+  RemovePropW(window,L"Cliptiq.Measuring");
+ }
  if(message==WM_NCDESTROY)RemoveWindowSubclass(window,preview_proc,id);
  return result;
 }
@@ -35,35 +48,35 @@ Workspace::Workspace(HWND owner,const NativeMenuOptions& options,std::function<v
  :owner_(owner),action_(std::move(action)),options_(options),provider_(std::move(provider)),dpi_(GetDpiForWindow(owner)){
  if(!dpi_)dpi_=96;
  high_contrast_=high_contrast();
- font_=CreateFontW(-MulDiv(10,dpi_,72),0,0,0,FW_NORMAL,FALSE,FALSE,FALSE,DEFAULT_CHARSET,0,0,CLEARTYPE_QUALITY,0,L"Segoe UI");
- title_font_=CreateFontW(-MulDiv(16,dpi_,72),0,0,0,FW_SEMIBOLD,FALSE,FALSE,FALSE,DEFAULT_CHARSET,0,0,CLEARTYPE_QUALITY,0,L"Segoe UI");
- bold_font_=CreateFontW(-MulDiv(11,dpi_,72),0,0,0,FW_SEMIBOLD,FALSE,FALSE,FALSE,DEFAULT_CHARSET,0,0,CLEARTYPE_QUALITY,0,L"Segoe UI");
- auto brand=control(L"STATIC",L"Cliptiq",0,7190);SendMessageW(brand,WM_SETFONT,reinterpret_cast<WPARAM>(title_font_),TRUE);
+ fonts();
+ auto brand=control(L"STATIC",L"Cliptiq",SS_CENTERIMAGE|SS_ENDELLIPSIS,7190);SendMessageW(brand,WM_SETFONT,reinterpret_cast<WPARAM>(title_font_),TRUE);
 
  history_=control(L"BUTTON",L"История",BS_OWNERDRAW|WS_TABSTOP,History);
  snippets_=control(L"BUTTON",L"Сниппеты",BS_OWNERDRAW|WS_TABSTOP,Snippets);
- settings_=control(L"BUTTON",L"Настройки",BS_PUSHBUTTON|WS_TABSTOP,Settings);
+ settings_=control(L"BUTTON",L"Настройки",BS_OWNERDRAW|WS_TABSTOP,Settings);
 
- quit_=control(L"BUTTON",L"Выйти из Cliptiq",BS_PUSHBUTTON|WS_TABSTOP,WorkspaceQuit);
- heading_=control(L"STATIC",L"История буфера",0,7192);SendMessageW(heading_,WM_SETFONT,reinterpret_cast<WPARAM>(bold_font_),TRUE);
- summary_=control(L"STATIC",L"",0,7193);
- filter_=control(L"EDIT",L"",WS_TABSTOP|ES_AUTOHSCROLL,Filter,WS_EX_CLIENTEDGE);
- SendMessageW(filter_,EM_SETCUEBANNER,TRUE,reinterpret_cast<LPARAM>(L"Фильтр записей · Ctrl+F"));SendMessageW(filter_,EM_SETLIMITTEXT,256,0);
+ quit_=control(L"BUTTON",L"Выйти из Cliptiq",BS_OWNERDRAW|WS_TABSTOP,WorkspaceQuit);
+ heading_=control(L"STATIC",L"История буфера",SS_CENTERIMAGE|SS_ENDELLIPSIS,7192);SendMessageW(heading_,WM_SETFONT,reinterpret_cast<WPARAM>(title_font_),TRUE);
+ summary_=control(L"STATIC",L"",SS_CENTERIMAGE|SS_RIGHT,7193);
+ filter_=control(L"EDIT",L"",WS_TABSTOP|ES_AUTOHSCROLL,Filter);
+ SendMessageW(filter_,EM_SETCUEBANNER,TRUE,reinterpret_cast<LPARAM>(L"Поиск по истории"));SendMessageW(filter_,EM_SETLIMITTEXT,256,0);
  INITCOMMONCONTROLSEX init{sizeof(init),ICC_LISTVIEW_CLASSES};InitCommonControlsEx(&init);
- list_=control(WC_LISTVIEWW,L"",WS_TABSTOP|LVS_REPORT|LVS_OWNERDATA|LVS_SINGLESEL|LVS_SHOWSELALWAYS|LVS_NOSORTHEADER|LVS_NOCOLUMNHEADER|WS_BORDER,List);
+ list_=control(WC_LISTVIEWW,L"",WS_TABSTOP|LVS_REPORT|LVS_OWNERDATA|LVS_SINGLESEL|LVS_SHOWSELALWAYS|LVS_NOSORTHEADER|LVS_NOCOLUMNHEADER,List);
  ListView_SetExtendedListViewStyle(list_,LVS_EX_FULLROWSELECT|LVS_EX_DOUBLEBUFFER|LVS_EX_LABELTIP);
- row_images_=ImageList_Create(1,px(56),ILC_COLOR32,1,1);ListView_SetImageList(list_,row_images_,LVSIL_SMALL);
+ row_images_=ImageList_Create(1,px(60),ILC_COLOR32,1,1);ListView_SetImageList(list_,row_images_,LVSIL_SMALL);
  LVCOLUMNW col{};col.mask=LVCF_TEXT|LVCF_WIDTH;col.pszText=const_cast<wchar_t*>(L"Содержимое");col.cx=px(300);ListView_InsertColumn(list_,0,&col);col.pszText=const_cast<wchar_t*>(L"Тип / папка");col.cx=px(110);ListView_InsertColumn(list_,1,&col);col.pszText=const_cast<wchar_t*>(L"Источник");col.cx=px(100);ListView_InsertColumn(list_,2,&col);
- preview_heading_=control(L"STATIC",L"Предпросмотр",0,7194);
+ preview_heading_=control(L"STATIC",L"Предпросмотр",SS_CENTERIMAGE|SS_ENDELLIPSIS,7194);
  preview_=control(L"EDIT",L"Выберите запись слева.",ES_MULTILINE|ES_READONLY|ES_AUTOVSCROLL|WS_VSCROLL|WS_TABSTOP,7195);
  if(!SetWindowSubclass(preview_,preview_proc,1,0))throw std::runtime_error("Cannot configure workspace preview");
  image_=control(L"STATIC",L"",SS_OWNERDRAW,7196);ShowWindow(image_,SW_HIDE);
  copy_=control(L"BUTTON",L"Копировать",WS_TABSTOP|BS_OWNERDRAW,Copy);
- erase_=control(L"BUTTON",L"Удалить…",WS_TABSTOP,Erase);
- clear_=control(L"BUTTON",L"Очистить историю…",WS_TABSTOP,Clear);
+ erase_=control(L"BUTTON",L"Удалить…",WS_TABSTOP|BS_OWNERDRAW,Erase);
+ clear_=control(L"BUTTON",L"Очистить историю…",WS_TABSTOP|BS_OWNERDRAW,Clear);
  snippet_panel_=control(L"STATIC",L"",WS_CLIPCHILDREN,7198,WS_EX_CONTROLPARENT);
  SetWindowSubclass(snippet_panel_,panel_proc,1,0);ShowWindow(snippet_panel_,SW_HIDE);
- status_=control(L"STATIC",wide(options.workspace_status).c_str(),0,7197);
+ status_=control(L"STATIC",wide(options.workspace_status).c_str(),SS_OWNERDRAW,7197);
+ SendMessageW(preview_heading_,WM_SETFONT,reinterpret_cast<WPARAM>(bold_font_),TRUE);
+ for(auto child:{summary_,status_})SendMessageW(child,WM_SETFONT,reinterpret_cast<WPARAM>(small_font_),TRUE);
  layout(dpi_);
 }
 Workspace::~Workspace(){
@@ -71,28 +84,61 @@ Workspace::~Workspace(){
  if(options_.workspace_image)options_.workspace_image(std::nullopt);
  for(auto w:children_)if(IsWindow(w))DestroyWindow(w);
  if(bitmap_)DeleteObject(bitmap_);if(row_images_)ImageList_Destroy(row_images_);
- if(font_)DeleteObject(font_);if(title_font_)DeleteObject(title_font_);if(bold_font_)DeleteObject(bold_font_);
+ for(auto face:{font_,title_font_,bold_font_,small_font_,icons_})if(face)DeleteObject(face);
+}
+void Workspace::fonts(){
+ auto make=[&](int size,int weight,const wchar_t* family=L"Segoe UI"){
+  return CreateFontW(-px(size),0,0,0,weight,FALSE,FALSE,FALSE,DEFAULT_CHARSET,0,0,CLEARTYPE_QUALITY,0,family);
+ };
+ auto old={font_,title_font_,bold_font_,small_font_,icons_};
+ font_=make(13,FW_NORMAL);
+ title_font_=make(18,FW_SEMIBOLD);
+ bold_font_=make(13,FW_SEMIBOLD);
+ small_font_=make(12,FW_NORMAL);
+ icons_=make(16,FW_NORMAL,L"Segoe MDL2 Assets");
+ for(auto child:children_){
+  auto face=child==heading_||child==GetDlgItem(owner_,7190)?title_font_:
+            child==preview_heading_?bold_font_:child==summary_||child==status_?small_font_:font_;
+  SendMessageW(child,WM_SETFONT,reinterpret_cast<WPARAM>(face),TRUE);
+ }
+ for(auto face:old)if(face)DeleteObject(face);
 }
 void Workspace::layout(unsigned dpi){
  if(dpi && dpi!=dpi_){
-  auto make=[&](int size,int weight){return CreateFontW(-MulDiv(size,dpi,72),0,0,0,weight,FALSE,FALSE,FALSE,DEFAULT_CHARSET,0,0,CLEARTYPE_QUALITY,0,L"Segoe UI");};
-  auto normal=make(10,FW_NORMAL),title=make(16,FW_SEMIBOLD),bold=make(11,FW_SEMIBOLD);
-  if(normal&&title&&bold){
-   for(auto child:children_)SendMessageW(child,WM_SETFONT,reinterpret_cast<WPARAM>(child==GetDlgItem(owner_,7190)?title:child==heading_?bold:normal),TRUE);
-   DeleteObject(font_);DeleteObject(title_font_);DeleteObject(bold_font_);font_=normal;title_font_=title;bold_font_=bold;
-  }else {if(normal)DeleteObject(normal);if(title)DeleteObject(title);if(bold)DeleteObject(bold);}
+  dpi_=dpi;
+  fonts();
+  ImageList_SetIconSize(row_images_,1,px(60));
+  ListView_SetImageList(list_,row_images_,LVSIL_SMALL);
  }
- dpi_=dpi?dpi:96;RECT r{};GetClientRect(owner_,&r);const int w=MulDiv(r.right,96,dpi_),h=MulDiv(r.bottom,96,dpi_);
- auto place=[&](HWND c,int x,int y,int cw,int ch){MoveWindow(c,px(x),px(y),px(std::max(1,cw)),px(std::max(1,ch)),TRUE);};
- place(GetDlgItem(owner_,7190),20,16,144,32);
- place(history_,12,80,152,42);place(snippets_,12,128,152,42);place(settings_,12,h-104,152,34);place(quit_,12,h-62,152,34);
- const int left=200,body=std::max(460,w-left-24),listw=std::max(250,(body*55)/100),detail=left+listw+24,detailw=w-detail-24;
- place(snippet_panel_,left,80,w-left-24,h-116);
- place(heading_,left,20,body,28);place(summary_,left,50,listw,22);place(filter_,left,84,listw,32);
- place(list_,left,124,listw,h-220);place(preview_heading_,detail,84,detailw,28);place(preview_,detail,124,detailw,h-220);place(image_,detail,124,detailw,h-220);
- const int secondary=100,gap=12,primary=std::max(100,detailw-secondary-gap);
- place(copy_,detail,h-80,primary,40);place(erase_,detail+primary+gap,h-76,secondary,32);place(clear_,left,h-76,164,32);place(status_,left,h-31,w-left-24,23);
- if(row_images_){ImageList_SetIconSize(row_images_,1,px(56));}
+ RECT r{};GetClientRect(owner_,&r);
+ auto place=[](HWND c,int x,int y,int w,int h){
+  MoveWindow(c,x,y,std::max(1,w),std::max(1,h),TRUE);
+ };
+ panel_={px(200),px(8),r.right-px(10),r.bottom-px(10)};
+ const int left=panel_.left+px(16),right=panel_.right-px(16);
+ const int split=left+(right-left-px(16))*53/100;
+ const int top=panel_.top+px(56);
+ footer_=panel_.bottom-px(58);
+ place(GetDlgItem(owner_,7190),px(16),panel_.top,px(160),px(56));
+ place(history_,px(8),top+px(8),px(184),px(36));
+ place(snippets_,px(8),top+px(46),px(184),px(36));
+ place(settings_,px(8),footer_-px(84),px(184),px(36));
+ place(quit_,px(8),footer_-px(46),px(184),px(36));
+ place(heading_,left,panel_.top+1,right-left-px(156),px(56)-1);
+ place(summary_,right-px(154),panel_.top+1,px(154),px(56)-1);
+ place(snippet_panel_,left,top+px(16),right-left,footer_-top-px(32));
+ search_={left,top+px(16),split,top+px(50)};
+ entries_={left,search_.bottom+px(12),split,footer_-px(16)};
+ detail_={split+px(16),entries_.top,right,entries_.bottom};
+ place(filter_,left+px(34),search_.top+px(9),split-left-px(98),px(18));
+ place(list_,left+px(4),entries_.top+px(4),split-left-px(8),entries_.bottom-entries_.top-px(8));
+ place(preview_heading_,detail_.left,search_.top,right-detail_.left,px(34));
+ for(auto child:{preview_,image_})
+  place(child,detail_.left+px(14),detail_.top+px(14),right-detail_.left-px(28),detail_.bottom-detail_.top-px(28));
+ place(clear_,right-px(400),footer_+px(13),px(150),px(32));
+ place(status_,left,footer_+px(4),right-left-px(412),px(50));
+ place(erase_,right-px(232),footer_+px(15),px(96),px(28));
+ place(copy_,right-px(126),footer_+px(13),px(126),px(32));
  fit_column();
  InvalidateRect(owner_,nullptr,TRUE);
 }
@@ -114,7 +160,7 @@ Result<void> Workspace::select_page(MenuKind page){
  ShowWindow(snippet_panel_,editing?SW_SHOW:SW_HIDE);
  if(editing){SetWindowTextW(heading_,L"Сниппеты");if(options_.workspace_image)options_.workspace_image(std::nullopt);if(bitmap_){DeleteObject(bitmap_);bitmap_=nullptr;}if(auto child=GetWindow(snippet_panel_,GW_CHILD))SetFocus(GetDlgItem(child,501));}
  else filter(true);
- InvalidateRect(history_,nullptr,TRUE);InvalidateRect(snippets_,nullptr,TRUE);return {};
+ InvalidateRect(history_,nullptr,TRUE);InvalidateRect(snippets_,nullptr,TRUE);InvalidateRect(owner_,nullptr,TRUE);return {};
 }
 void Workspace::update(MenuModel m){model_=std::move(m);if(page_!=MenuKind::Snippets||!editor_mounted_)filter(true);}
 void Workspace::fit_column(){
@@ -161,7 +207,7 @@ void Workspace::selected(){
   bitmap_=CreateDIBSection(nullptr,&info,DIB_RGB_COLORS,&pixels,nullptr,0);if(bitmap_){auto out=static_cast<unsigned char*>(pixels);for(size_t i=0;i<image->rgba.size();i+=4){unsigned a=image->rgba[i+3];out[i]=(image->rgba[i+2]*a+255*(255-a))/255;out[i+1]=(image->rgba[i+1]*a+255*(255-a))/255;out[i+2]=(image->rgba[i]*a+255*(255-a))/255;out[i+3]=255;}ShowWindow(preview_,SW_HIDE);ShowWindow(image_,SW_SHOW);InvalidateRect(image_,nullptr,TRUE);}
  }}
 }
-void Workspace::status(const std::string& s){SetWindowTextW(status_,wide(s).c_str());}
+void Workspace::status(const std::string& s){SetWindowTextW(status_,wide(s).c_str());InvalidateRect(status_,nullptr,FALSE);}
 void Workspace::execute(bool erase){
  if(page_==MenuKind::Snippets&&editor_mounted_)return;
  auto row=selection();if(!row||(erase&&page_!=MenuKind::History))return;
@@ -178,8 +224,9 @@ bool Workspace::key(MSG& m){
  return false;
 }
 bool Workspace::message(UINT msg,WPARAM wp,LPARAM lp,LRESULT& result){
- if(msg==WM_SETTINGCHANGE||msg==WM_THEMECHANGED){high_contrast_=high_contrast();InvalidateRect(owner_,nullptr,TRUE);InvalidateRect(list_,nullptr,TRUE);InvalidateRect(copy_,nullptr,TRUE);}
- if(msg==WM_COMMAND){int id=LOWORD(wp);if(id==Filter&&HIWORD(wp)==EN_CHANGE){filter();result=0;return true;}
+ if(msg==WM_SETTINGCHANGE||msg==WM_THEMECHANGED){high_contrast_=high_contrast();InvalidateRect(owner_,nullptr,TRUE);for(auto child:children_)InvalidateRect(child,nullptr,TRUE);}
+ if(msg==WM_COMMAND){int id=LOWORD(wp);if(id==Filter&&(HIWORD(wp)==EN_SETFOCUS||HIWORD(wp)==EN_KILLFOCUS))InvalidateRect(owner_,&search_,FALSE);
+  if(id==Filter&&HIWORD(wp)==EN_CHANGE){filter();result=0;return true;}
   if(HIWORD(wp)!=BN_CLICKED)return false;
   if(id==History||id==Snippets){select_page(id==History?MenuKind::History:MenuKind::Snippets);}
   else if(id==Copy)execute(false);else if(id==Erase)execute(true);
@@ -201,6 +248,12 @@ bool Workspace::message(UINT msg,WPARAM wp,LPARAM lp,LRESULT& result){
    }
    return true;
   }
+  if(h->code==LVN_GETEMPTYMARKUP){
+   auto empty=reinterpret_cast<NMLVEMPTYMARKUP*>(lp);
+   empty->dwFlags=EMF_CENTERED;
+   wcscpy_s(empty->szMarkup,rows_.empty()?L"Пока нет записей":L"Ничего не найдено");
+   result=TRUE;return true;
+  }
   if(h->code==LVN_GETDISPINFOW){
    auto info=reinterpret_cast<NMLVDISPINFOW*>(lp);auto index=size_t(info->item.iItem);
    if((info->item.mask&LVIF_TEXT)&&index<visible_.size()){
@@ -218,13 +271,18 @@ bool Workspace::message(UINT msg,WPARAM wp,LPARAM lp,LRESULT& result){
     if(index>=visible_.size()){result=CDRF_DODEFAULT;return true;}
     const auto& text=text_[visible_[index]];RECT r{};ListView_GetItemRect(list_,int(index),&r,LVIR_BOUNDS);
     const auto state=ListView_GetItemState(list_,int(index),LVIS_SELECTED|LVIS_FOCUSED);bool selected=(state&LVIS_SELECTED)!=0;
-    fill(d->nmcd.hdc,r,selected?RGB(232,241,255):RGB(255,255,255));
-    if(selected){RECT accent=r;accent.right=accent.left+px(3);fill(d->nmcd.hdc,accent,RGB(0,86,180));}
-    int saved=SaveDC(d->nmcd.hdc);SetBkMode(d->nmcd.hdc,TRANSPARENT);SelectObject(d->nmcd.hdc,font_);
-    RECT title{r.left+px(12),r.top+px(7),r.right-px(12),r.top+px(29)};
-    SetTextColor(d->nmcd.hdc,RGB(32,34,38));DrawTextW(d->nmcd.hdc,text.title.c_str(),int(text.title.size()),&title,DT_SINGLELINE|DT_VCENTER|DT_END_ELLIPSIS|DT_NOPREFIX);
-    RECT meta{title.left,r.top+px(29),title.right,r.bottom-px(5)};
-    SetTextColor(d->nmcd.hdc,selected?RGB(44,73,109):RGB(86,96,110));DrawTextW(d->nmcd.hdc,text.metadata.c_str(),int(text.metadata.size()),&meta,DT_SINGLELINE|DT_VCENTER|DT_END_ELLIPSIS|DT_NOPREFIX);
+    auto dc=d->nmcd.hdc;
+    int saved=SaveDC(dc);
+    fill(dc,r,paper);
+    InflateRect(&r,0,-px(1));
+    if(selected)box(dc,r,RGB(231,231,231),RGB(231,231,231),px(6));
+    else fill(dc,{r.left+px(40),r.bottom-1,r.right-px(12),r.bottom},line);
+    auto kind=rows_[visible_[index]].item.kind;
+    auto glyph=kind==CanonicalKind::Image?L"\uEB9F":kind==CanonicalKind::Url?L"\uE71B":
+               kind==CanonicalKind::Files?L"\uE8B7":L"\uE8A5";
+    draw(dc,icons_,selected?accent:secondary,{r.left+px(12),r.top+px(9),r.left+px(38),r.top+px(30)},glyph);
+    draw(dc,font_,ink,{r.left+px(40),r.top+px(8),r.right-px(12),r.top+px(30)},text.title.c_str());
+    draw(dc,small_font_,secondary,{r.left+px(40),r.top+px(30),r.right-px(12),r.bottom-px(7)},text.metadata.c_str());
     if((state&LVIS_FOCUSED)&&GetFocus()==list_){RECT focus=r;InflateRect(&focus,-2,-2);DrawFocusRect(d->nmcd.hdc,&focus);}
     RestoreDC(d->nmcd.hdc,saved);result=CDRF_SKIPDEFAULT;return true;
    }
@@ -234,6 +292,20 @@ bool Workspace::message(UINT msg,WPARAM wp,LPARAM lp,LRESULT& result){
   else if(h->code==NM_DBLCLK)execute(false);result=0;return true;
  }
  if(msg==WM_DRAWITEM){auto d=reinterpret_cast<DRAWITEMSTRUCT*>(lp);
+  if(d->CtlID==7197){
+   auto dc=d->hDC;int saved=SaveDC(dc);
+   auto area=d->rcItem;
+   fill(dc,area,high_contrast_?GetSysColor(COLOR_WINDOW):paper);
+   SelectObject(dc,small_font_);SetBkMode(dc,TRANSPARENT);
+   SetTextColor(dc,high_contrast_?GetSysColor(COLOR_WINDOWTEXT):secondary);
+   std::wstring text(GetWindowTextLengthW(status_)+1,0);
+   GetWindowTextW(status_,text.data(),int(text.size()));
+   auto measure=area;
+   DrawTextW(dc,text.c_str(),-1,&measure,DT_WORDBREAK|DT_NOPREFIX|DT_CALCRECT);
+   area.top+=std::max(0L,(area.bottom-measure.bottom)/2);
+   DrawTextW(dc,text.c_str(),-1,&area,DT_WORDBREAK|DT_NOPREFIX|DT_END_ELLIPSIS);
+   RestoreDC(dc,saved);result=TRUE;return true;
+  }
   if(d->CtlID==7196){
    FillRect(d->hDC,&d->rcItem,reinterpret_cast<HBRUSH>(GetStockObject(WHITE_BRUSH)));
    BITMAP b{};if(bitmap_&&GetObjectW(bitmap_,sizeof(b),&b)){
@@ -246,17 +318,84 @@ bool Workspace::message(UINT msg,WPARAM wp,LPARAM lp,LRESULT& result){
     RestoreDC(d->hDC,saved);SelectObject(source,old);DeleteDC(source);
    }result=TRUE;return true;
   }
-  if(d->CtlID==Copy){
-   bool enabled=(d->itemState&ODS_DISABLED)==0,pressed=(d->itemState&ODS_SELECTED)!=0,hc=high_contrast_;
-   fill(d->hDC,d->rcItem,hc?GetSysColor(enabled?COLOR_HIGHLIGHT:COLOR_BTNFACE):!enabled?RGB(235,238,242):pressed?RGB(0,64,140):RGB(0,86,180));
-   int saved=SaveDC(d->hDC);SetBkMode(d->hDC,TRANSPARENT);SetTextColor(d->hDC,hc?GetSysColor(enabled?COLOR_HIGHLIGHTTEXT:COLOR_GRAYTEXT):enabled?RGB(255,255,255):RGB(100,108,118));SelectObject(d->hDC,bold_font_);
-   RECT label=d->rcItem;DrawTextW(d->hDC,L"Копировать",-1,&label,DT_SINGLELINE|DT_CENTER|DT_VCENTER|DT_NOPREFIX);
-   if(d->itemState&ODS_FOCUS){InflateRect(&label,-4,-4);DrawFocusRect(d->hDC,&label);}RestoreDC(d->hDC,saved);result=TRUE;return true;
-  }
-  if(d->CtlID!=History&&d->CtlID!=Snippets)return false;
-  bool active=(d->CtlID==History)==(page_==MenuKind::History);auto brush=CreateSolidBrush(active?RGB(224,237,255):RGB(246,247,249));FillRect(d->hDC,&d->rcItem,brush);DeleteObject(brush);SetBkMode(d->hDC,TRANSPARENT);SetTextColor(d->hDC,active?RGB(0,86,180):RGB(45,55,65));auto old=SelectObject(d->hDC,bold_font_);RECT r=d->rcItem;r.left+=px(14);DrawTextW(d->hDC,d->CtlID==History?L"История":L"Сниппеты",-1,&r,DT_SINGLELINE|DT_VCENTER);SelectObject(d->hDC,old);if(d->itemState&ODS_FOCUS)DrawFocusRect(d->hDC,&d->rcItem);result=TRUE;return true;}
- if(msg==WM_CTLCOLORSTATIC){SetTextColor(reinterpret_cast<HDC>(wp),RGB(45,55,65));SetBkColor(reinterpret_cast<HDC>(wp),RGB(255,255,255));result=reinterpret_cast<LRESULT>(GetStockObject(WHITE_BRUSH));return true;}
- if(msg==WM_PAINT){PAINTSTRUCT ps;auto dc=BeginPaint(owner_,&ps);RECT r{};GetClientRect(owner_,&r);FillRect(dc,&r,reinterpret_cast<HBRUSH>(GetStockObject(WHITE_BRUSH)));RECT nav{0,px(64),px(176),r.bottom};auto b=CreateSolidBrush(RGB(246,247,249));FillRect(dc,&nav,b);DeleteObject(b);auto pen=CreatePen(PS_SOLID,1,RGB(225,229,235));auto old=SelectObject(dc,pen);MoveToEx(dc,0,px(63),nullptr);LineTo(dc,r.right,px(63));SelectObject(dc,old);DeleteObject(pen);EndPaint(owner_,&ps);result=0;return true;}
+  if(d->CtlType!=ODT_BUTTON)return false;
+  button(*d);
+  result=TRUE;return true;
+ }
+ if(msg==WM_CTLCOLORSTATIC||msg==WM_CTLCOLOREDIT){
+  auto dc=reinterpret_cast<HDC>(wp);
+  auto child=reinterpret_cast<HWND>(lp);
+  auto bg=high_contrast_?GetSysColor(COLOR_WINDOW):GetDlgCtrlID(child)==7190?shell:paper;
+  SetTextColor(dc,high_contrast_?GetSysColor(COLOR_WINDOWTEXT):child==status_||child==summary_?secondary:ink);
+  SetBkColor(dc,bg);SetDCBrushColor(dc,bg);
+  result=reinterpret_cast<LRESULT>(GetStockObject(DC_BRUSH));return true;
+ }
+ if(msg==WM_PAINT){
+  PAINTSTRUCT ps{};auto dc=BeginPaint(owner_,&ps);
+  paint(dc);EndPaint(owner_,&ps);result=0;return true;
+ }
+ if(msg==WM_PRINTCLIENT){paint(reinterpret_cast<HDC>(wp));result=0;return true;}
  return false;
+}
+
+void Workspace::paint(HDC dc){
+ RECT r{};GetClientRect(owner_,&r);
+ const auto bg=high_contrast_?GetSysColor(COLOR_WINDOW):paper;
+ const auto border=high_contrast_?GetSysColor(COLOR_WINDOWTEXT):RGB(220,220,220);
+ const auto muted=high_contrast_?border:secondary;
+ fill(dc,r,high_contrast_?bg:shell);
+ box(dc,panel_,bg,border,px(8));
+ for(int y:{int(panel_.top)+px(56),footer_})
+  fill(dc,{panel_.left+1,y,panel_.right-1,y+1},high_contrast_?border:line);
+ auto version=L"v"+wide(CLIPTIQ_VERSION);
+ draw(dc,small_font_,muted,{px(16),footer_,panel_.left,panel_.bottom},version.c_str());
+ if(page_==MenuKind::Snippets&&editor_mounted_)return;
+ box(dc,entries_,bg,high_contrast_?border:line,px(8));
+ box(dc,detail_,bg,high_contrast_?border:line,px(8));
+ box(dc,search_,bg,GetFocus()==filter_&&!high_contrast_?accent:border,px(6));
+ auto label=search_;label.left+=px(10);
+ draw(dc,icons_,muted,label,L"\uE721");
+ label.left=label.right-px(52);
+ draw(dc,small_font_,muted,label,L"Ctrl+F");
+}
+
+void Workspace::button(const DRAWITEMSTRUCT& d){
+ auto dc=d.hDC;
+ int saved=SaveDC(dc);
+ const bool nav=d.hwndItem==history_||d.hwndItem==snippets_||d.hwndItem==settings_||d.hwndItem==quit_;
+ const bool active=(d.hwndItem==history_&&page_==MenuKind::History)||
+                   (d.hwndItem==snippets_&&page_==MenuKind::Snippets);
+ const bool pressed=d.itemState&ODS_SELECTED, disabled=d.itemState&ODS_DISABLED;
+ const auto bg=high_contrast_?GetSysColor(COLOR_WINDOW):nav?shell:paper;
+ const auto fg=high_contrast_?GetSysColor(disabled?COLOR_GRAYTEXT:active||pressed?COLOR_HIGHLIGHTTEXT:COLOR_WINDOWTEXT):
+               disabled?RGB(142,142,142):active||d.hwndItem==copy_?ink:secondary;
+ RECT r=d.rcItem;
+ fill(dc,r,bg);
+ if(high_contrast_){
+  if(active||pressed)fill(dc,r,GetSysColor(COLOR_HIGHLIGHT));
+  else if(!nav)FrameRect(dc,&r,GetSysColorBrush(COLOR_WINDOWTEXT));
+ }else if(pressed||active){
+  box(dc,r,RGB(231,231,231),RGB(231,231,231),px(6));
+ }else if(d.hwndItem==copy_){
+  box(dc,r,line,line,px(5));r.bottom-=px(1);
+  box(dc,r,disabled?group:paper,RGB(220,220,220),px(5));
+ }
+ wchar_t label[128]{};GetWindowTextW(d.hwndItem,label,128);
+ if(nav){
+  auto icon=d.hwndItem==history_?L"\uE81C":d.hwndItem==snippets_?L"\uE8A5":
+            d.hwndItem==settings_?L"\uE713":L"\uE7E8";
+  r.left+=px(10);
+  draw(dc,icons_,!high_contrast_&&active?accent:fg,r,icon);
+  r.left+=px(26);
+  draw(dc,font_,fg,r,label);
+ }else{
+  SetBkMode(dc,TRANSPARENT);SetTextColor(dc,fg);
+  SelectObject(dc,d.hwndItem==copy_?bold_font_:font_);
+  DrawTextW(dc,label,-1,&r,DT_SINGLELINE|DT_CENTER|DT_VCENTER|DT_NOPREFIX);
+ }
+ if((d.itemState&ODS_FOCUS)&&!(d.itemState&ODS_NOFOCUSRECT)){
+  r=d.rcItem;InflateRect(&r,-3,-3);DrawFocusRect(dc,&r);
+ }
+ RestoreDC(dc,saved);
 }
 }

@@ -8,6 +8,7 @@
 #include <commctrl.h>
 #include <windowsx.h>
 #include <richedit.h>
+#include "DesktopStyle.hpp"
 #include <oleidl.h>
 #include <shlobj.h>
 // clang-format on
@@ -171,7 +172,10 @@ struct NativeSnippetEditor::State : std::enable_shared_from_this<State> {
   HWND window = nullptr, tree = nullptr, body = nullptr,
        enabled = nullptr, message = nullptr,
        undo = nullptr, redo = nullptr, addSnippet = nullptr;
-  HFONT font = nullptr;
+  HFONT font = nullptr, bold = nullptr, small_font = nullptr, symbols = nullptr;
+  RECT library{}, document{};
+  bool high_contrast = false;
+  int px(int value) const { return MulDiv(value,font_dpi,96); }
   unsigned font_dpi=0;
   HMODULE rich = nullptr;
   HRESULT ole = E_FAIL;
@@ -302,7 +306,7 @@ struct NativeSnippetEditor::State : std::enable_shared_from_this<State> {
   }
   ~State() {
     close();
-    if(font)DeleteObject(font);
+    for(auto face:{font,bold,small_font,symbols})if(face)DeleteObject(face);
     if (rich)
       FreeLibrary(rich);
     if (SUCCEEDED(ole))
@@ -363,6 +367,9 @@ struct NativeSnippetEditor::State : std::enable_shared_from_this<State> {
     SetWindowTextW(body, wide(model->content()).c_str());
     SendMessageW(body, EM_EMPTYUNDOBUFFER, 0, 0);
     EnableWindow(addSnippet, bool(selected));
+    EnableWindow(GetDlgItem(window,509),bool(selected));
+    ShowWindow(body,selected&&!folder?SW_SHOW:SW_HIDE);
+    InvalidateRect(window,nullptr,FALSE);
     history();
     updating = false;
   }
@@ -376,6 +383,11 @@ struct NativeSnippetEditor::State : std::enable_shared_from_this<State> {
     data.item.pszText = text.data();
     data.item.stateMask = TVIS_STATEIMAGEMASK;
     data.item.state = INDEXTOSTATEIMAGEMASK(enabled ? 2 : 1);
+    // Let the tree measure folder names with the same font it draws.
+    if(id.kind==SnippetItemKind::Folder){
+      data.item.stateMask|=TVIS_BOLD;
+      data.item.state|=TVIS_BOLD;
+    }
     auto handle = reinterpret_cast<HTREEITEM>(SendMessageW(
         tree, TVM_INSERTITEMW, 0, reinterpret_cast<LPARAM>(&data)));
     if (handle)
@@ -427,6 +439,7 @@ struct NativeSnippetEditor::State : std::enable_shared_from_this<State> {
       item.state = INDEXTOSTATEIMAGEMASK(model->enabled() ? 2 : 1);
       updating = true;
       SendMessageW(tree, TVM_SETITEMW, 0, reinterpret_cast<LPARAM>(&item));
+      InvalidateRect(window,&document,FALSE);
       updating = false;
     }
     history();
@@ -486,50 +499,132 @@ struct NativeSnippetEditor::State : std::enable_shared_from_this<State> {
     }
     status(r);
   }
+  void theme() {
+    using namespace windows::style;
+    HIGHCONTRASTW hc{sizeof(hc)};
+    high_contrast=SystemParametersInfoW(SPI_GETHIGHCONTRAST,sizeof(hc),&hc,0) &&
+                  (hc.dwFlags&HCF_HIGHCONTRASTON);
+    TreeView_SetBkColor(tree,high_contrast?GetSysColor(COLOR_WINDOW):paper);
+    TreeView_SetTextColor(tree,high_contrast?GetSysColor(COLOR_WINDOWTEXT):ink);
+    SendMessageW(body,EM_SETBKGNDCOLOR,high_contrast,paper);
+    RedrawWindow(window,nullptr,nullptr,RDW_INVALIDATE|RDW_ALLCHILDREN);
+  }
   void layout() {
-    if (!tree)
-      return;
-    RECT area{};
-    GetClientRect(window, &area);
-    auto dpi=GetDpiForWindow(window);if(!dpi)dpi=96;
+    if(!window||!tree||!message)return;
+    RECT area{};GetClientRect(window,&area);
+    unsigned dpi=GetDpiForWindow(window);if(!dpi)dpi=96;
     if(dpi!=font_dpi){
-      auto next=CreateFontW(-MulDiv(10,dpi,72),0,0,0,FW_NORMAL,FALSE,FALSE,FALSE,DEFAULT_CHARSET,OUT_DEFAULT_PRECIS,CLIP_DEFAULT_PRECIS,CLEARTYPE_QUALITY,DEFAULT_PITCH,L"Segoe UI");
-      if(next){auto previousFont=font;font=next;font_dpi=dpi;
-        for(auto child=GetWindow(window,GW_CHILD);child;child=GetWindow(child,GW_HWNDNEXT))SendMessageW(child,WM_SETFONT,reinterpret_cast<WPARAM>(font),TRUE);
-        if(previousFont)DeleteObject(previousFont);
-      }
+      font_dpi=dpi;
+      auto make=[&](int size,int weight,const wchar_t* family=L"Segoe UI"){
+        return CreateFontW(-px(size),0,0,0,weight,FALSE,FALSE,FALSE,DEFAULT_CHARSET,
+                           0,0,CLEARTYPE_QUALITY,0,family);
+      };
+      auto old={font,bold,small_font,symbols};
+      font=make(13,FW_NORMAL);
+      bold=make(13,FW_SEMIBOLD);
+      small_font=make(12,FW_NORMAL);
+      symbols=make(15,FW_NORMAL,L"Segoe MDL2 Assets");
+      for(auto child=GetWindow(window,GW_CHILD);child;child=GetWindow(child,GW_HWNDNEXT))
+        SendMessageW(child,WM_SETFONT,reinterpret_cast<WPARAM>(child==message?small_font:font),TRUE);
+      for(auto face:old)if(face)DeleteObject(face);
+      TreeView_SetItemHeight(tree,px(32));
+      TreeView_SetIndent(tree,px(16));
     }
-    auto px=[&](int n){return MulDiv(n,dpi,96);};
-    int width=int(area.right),height=int(area.bottom),margin=px(12),gap=px(8);
-    auto dc=GetDC(window);auto previous=SelectObject(dc,font);
-    auto text_size=[&](HWND child){
-      std::wstring value(GetWindowTextLengthW(child)+1,L'\0');
-      int length=GetWindowTextW(child,value.data(),int(value.size()));
-      RECT bounds{0,0,0,0};DrawTextW(dc,value.c_str(),length,&bounds,DT_CALCRECT|DT_SINGLELINE|DT_NOPREFIX);
-      return SIZE{bounds.right,bounds.bottom};
+    const int margin=GetParent(window)?0:px(16);
+    int right=area.right-margin,width=right-margin;
+    auto place=[](HWND w,int x,int y,int cx,int cy){
+      MoveWindow(w,x,y,std::max(1,cx),std::max(1,cy),TRUE);
     };
-    int top=margin,x=margin,row_height=px(34);
-    for(int id=507;id<=511;++id){
-      auto button=GetDlgItem(window,id);auto size=text_size(button);
-      int w=std::max(px(80),int(size.cx)+px(28));
-      if(x>margin && x+w>width-margin){x=margin;top+=row_height+gap;}
-      MoveWindow(button,x,top,w,row_height,TRUE);x+=w+gap;
+    auto dc=GetDC(window);auto previous=SelectObject(dc,font);
+    auto measure=[&](HWND w){
+      wchar_t title[192]{};int n=GetWindowTextW(w,title,192);
+      SIZE size{};GetTextExtentPoint32W(dc,title,n,&size);
+      return int(size.cx);
+    };
+    // Keep creation and undo groups together at narrow widths.
+    const int gap=px(6),buttonHeight=px(30);
+    int widths[5]{},total=4*gap;
+    for(int i=0;i<5;++i){
+      widths[i]=measure(GetDlgItem(window,507+i))+px(36);
+      total+=widths[i];
     }
-    int content_top=top+row_height+px(16),left=std::min(px(300),width/3);
-    RECT note{0,0,std::max(1,width-2*margin),0};
-    std::wstring status(GetWindowTextLengthW(message)+1,L'\0');int n=GetWindowTextW(message,status.data(),int(status.size()));
-    DrawTextW(dc,status.c_str(),n,&note,DT_CALCRECT|DT_WORDBREAK|DT_NOPREFIX);
-    int footer=std::max(px(36),int(note.bottom))+2*margin;
-    int bottom=std::max(content_top+px(82),height-footer);
-    MoveWindow(tree,margin,content_top,left-margin-gap,bottom-content_top,TRUE);
-    x=left+gap;int right=width-x-margin;
-    MoveWindow(enabled,x,content_top,right,px(28),TRUE);
-    auto copy_button=GetDlgItem(window,515);
-    int copy_height=copy_button?px(44):0;
-    MoveWindow(body,x,content_top+px(38),right,std::max(1,bottom-content_top-px(38)-copy_height),TRUE);
-    if(copy_button)MoveWindow(copy_button,x,bottom-px(34),right,px(34),TRUE);
-    MoveWindow(message,margin,height-footer+margin,width-2*margin,footer-2*margin,TRUE);
+    bool wrap=total+px(6)>width;
+    int x=margin,y=margin;
+    for(int i=0;i<5;++i){
+      if(i==3){
+        x=right-widths[3]-widths[4]-gap;
+        if(wrap)y+=buttonHeight+gap;
+      }
+      place(GetDlgItem(window,507+i),x,y,widths[i],buttonHeight);
+      x+=widths[i]+gap;
+    }
+    int top=y+buttonHeight+px(14);
+    auto copyButton=GetDlgItem(window,515);
+    int copyWidth=copyButton?std::max(px(124),measure(copyButton)+px(46)):0;
+    int messageWidth=std::max(1,width-copyWidth-px(16));
+    SelectObject(dc,small_font);
+    std::wstring note(GetWindowTextLengthW(message)+1,0);
+    GetWindowTextW(message,note.data(),int(note.size()));
+    RECT bounds{0,0,messageWidth,0};
+    DrawTextW(dc,note.c_str(),-1,&bounds,DT_CALCRECT|DT_WORDBREAK|DT_NOPREFIX);
+    int footer=std::max(px(32),int(bounds.bottom));
+    int bottom=area.bottom-margin-footer-px(12);
+    int split=margin+std::clamp(width*35/100,px(204),px(320));
+    library={margin,top,split,bottom};
+    document={split+px(16),top,right,bottom};
+    int start=top+px(44);
+    place(tree,margin+px(6),start+px(6),split-margin-px(12),bottom-start-px(12));
+    int toggleWidth=measure(enabled)+px(50);
+    place(enabled,right-toggleWidth-px(10),top+px(6),toggleWidth,px(32));
+    place(body,document.left+px(14),start+px(12),right-document.left-px(28),bottom-start-px(24));
+    if(copyButton)place(copyButton,right-copyWidth,bottom+px(12),copyWidth,px(32));
+    place(message,margin,bottom+px(12)+(footer-bounds.bottom)/2,messageWidth,bounds.bottom);
     SelectObject(dc,previous);ReleaseDC(window,dc);
+    InvalidateRect(window,nullptr,FALSE);
+  }
+  void paint(HDC dc){
+    using namespace windows::style;
+    RECT area{};GetClientRect(window,&area);
+    auto bg=high_contrast?GetSysColor(COLOR_WINDOW):paper;
+    auto fg=high_contrast?GetSysColor(COLOR_WINDOWTEXT):ink;
+    auto muted=high_contrast?fg:secondary;
+    auto border=high_contrast?fg:line;
+    box(dc,area,bg,bg);
+    if(!model||!tree||!font_dpi||!enabled)return;
+    for(auto r:{library,document}){
+      box(dc,r,high_contrast?bg:group,border,px(8));
+      RECT content=r;content.top+=px(44);
+      box(dc,content,bg,border,px(8));
+      box(dc,{r.left+1,content.top+1,r.right-1,content.top+px(10)},bg,bg);
+      box(dc,{r.left+1,content.top,r.right-1,content.top+1},border,border);
+    }
+    RECT title=library;title.left+=px(14);title.bottom=title.top+px(44);
+    draw(dc,symbols,muted,title,L"\uE8B7");
+    title.left+=px(24);draw(dc,bold,fg,title,lw(L"Folders"));
+    if(model->selected()){
+      RECT rename=title;rename.left=rename.right-px(34);
+      draw(dc,small_font,muted,rename,L"F2");
+    }
+    RECT toggle{};GetWindowRect(enabled,&toggle);
+    MapWindowPoints(nullptr,window,reinterpret_cast<POINT*>(&toggle),2);
+    title.left=document.left+px(14);title.right=toggle.left-px(8);
+    auto name=wide(model->title());
+    draw(dc,bold,fg,title,name.empty()?lw(L"Content"):name.c_str());
+    auto selection=model->selected();
+    if(!selection||selection->kind==SnippetItemKind::Folder){
+      auto hint=model->folders().empty()?lw(L"Create a folder to add your first snippet."):
+                selection?lw(L"Select a snippet or add one to this folder."):lw(L"Select a snippet to edit its text.");
+      auto r=document;r.top+=px(44);InflateRect(&r,-px(24),0);
+      auto old=SelectObject(dc,font);
+      int center=(r.top+r.bottom)/2;
+      RECT tile{(r.left+r.right)/2-px(22),center-px(46),(r.left+r.right)/2+px(22),center-px(2)};
+      box(dc,tile,high_contrast?bg:group,border,px(8));
+      SelectObject(dc,symbols);SetTextColor(dc,muted);SetBkMode(dc,TRANSPARENT);
+      DrawTextW(dc,L"\uE8A5",-1,&tile,DT_CENTER|DT_VCENTER|DT_SINGLELINE);
+      SelectObject(dc,font);r.top=center+px(10);
+      DrawTextW(dc,hint,-1,&r,DT_CENTER|DT_WORDBREAK|DT_NOPREFIX);
+      SelectObject(dc,old);
+    }
   }
   std::optional<std::pair<FolderId, std::size_t>> location(POINTL point) {
 
@@ -668,6 +763,33 @@ struct NativeSnippetEditor::State : std::enable_shared_from_this<State> {
       return 0;
     return DefSubclassProc(w, msg, key, lp);
   }
+  void draw_action(const DRAWITEMSTRUCT& d){
+    using namespace windows::style;
+    const wchar_t *icons[]={L"\uE8F4",L"\uE710",L"\uE74D",L"\uE7A7",L"\uE7A6"};
+    const bool copyAction=d.CtlID==515;
+    if(!copyAction&&(d.CtlID<507||d.CtlID>511))return;
+    auto glyph=copyAction?L"\uE8C8":icons[d.CtlID-507];
+    bool disabled=d.itemState&ODS_DISABLED,pressed=d.itemState&ODS_SELECTED;
+    auto bg=high_contrast?GetSysColor(COLOR_WINDOW):paper;
+    auto fg=high_contrast?GetSysColor(disabled?COLOR_GRAYTEXT:COLOR_WINDOWTEXT):
+            disabled?RGB(147,147,147):ink;
+    auto dc=d.hDC;int saved=SaveDC(dc);
+    RECT r=d.rcItem;
+    box(dc,r,bg,bg);
+    if(copyAction&&!high_contrast){box(dc,r,line,line,px(5));r.bottom-=px(1);}
+    if(d.CtlID!=509||pressed||high_contrast)box(dc,r,pressed&&!high_contrast?line:bg,high_contrast?fg:
+        d.itemState&ODS_FOCUS?accent:disabled?line:RGB(216,216,216),px(5));
+    wchar_t label[192]{};int n=GetWindowTextW(d.hwndItem,label,192);
+    auto face=copyAction?bold:font;
+    SelectObject(dc,face);SIZE size{};GetTextExtentPoint32W(dc,label,n,&size);
+    r.left+=std::max(px(6),(int(r.right-r.left-size.cx)-px(22))/2);
+    draw(dc,symbols,high_contrast||disabled?fg:copyAction?accent:secondary,r,glyph);
+    r.left+=px(22);draw(dc,face,fg,r,label);
+    if((d.itemState&ODS_FOCUS)&&!(d.itemState&ODS_NOFOCUSRECT)){
+      r=d.rcItem;InflateRect(&r,-3,-3);DrawFocusRect(dc,&r);
+    }
+    RestoreDC(dc,saved);
+  }
   static LRESULT CALLBACK proc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
     auto s = reinterpret_cast<State *>(GetWindowLongPtrW(w, GWLP_USERDATA));
     if (msg == WM_NCCREATE) {
@@ -678,7 +800,36 @@ struct NativeSnippetEditor::State : std::enable_shared_from_this<State> {
     if (!s)
       return DefWindowProcW(w, msg, wp, lp);
     try {
-      if (msg == WM_SIZE) {
+      if(msg==WM_PAINT){
+        PAINTSTRUCT ps{};auto dc=BeginPaint(w,&ps);
+        s->paint(dc);EndPaint(w,&ps);return 0;
+      }
+      if(msg==WM_PRINTCLIENT){s->paint(reinterpret_cast<HDC>(wp));return 0;}
+      if(msg==WM_DRAWITEM&&reinterpret_cast<DRAWITEMSTRUCT*>(lp)->CtlType==ODT_BUTTON){
+        s->draw_action(*reinterpret_cast<DRAWITEMSTRUCT*>(lp));return TRUE;
+      }
+      if(msg==WM_CTLCOLORSTATIC&&reinterpret_cast<HWND>(lp)==s->message&&!s->high_contrast){
+        auto dc=reinterpret_cast<HDC>(wp);SetTextColor(dc,windows::style::secondary);
+        SetBkColor(dc,windows::style::paper);return reinterpret_cast<LRESULT>(GetStockObject(WHITE_BRUSH));
+      }
+      if((msg==WM_SETTINGCHANGE||msg==WM_THEMECHANGED)&&s->tree)s->theme();
+      if(msg==WM_DPICHANGED&&!GetParent(w)){
+        auto r=reinterpret_cast<RECT*>(lp);
+        SetWindowPos(w,nullptr,r->left,r->top,r->right-r->left,r->bottom-r->top,SWP_NOZORDER|SWP_NOACTIVATE);
+      }
+      if(msg==WM_NOTIFY&&reinterpret_cast<NMHDR*>(lp)->hwndFrom==s->tree&&
+         reinterpret_cast<NMHDR*>(lp)->code==NM_CUSTOMDRAW&&!s->high_contrast){
+        auto item=reinterpret_cast<NMTVCUSTOMDRAW*>(lp);
+        if(item->nmcd.dwDrawStage==CDDS_PREPAINT)return CDRF_NOTIFYITEMDRAW;
+        if(item->nmcd.dwDrawStage==CDDS_ITEMPREPAINT){
+          auto node=reinterpret_cast<HTREEITEM>(item->nmcd.dwItemSpec);
+          bool current=TreeView_GetSelection(s->tree)==node;
+          item->clrText=windows::style::ink;
+          item->clrTextBk=current?RGB(231,231,231):windows::style::paper;
+        }
+        return CDRF_DODEFAULT;
+      }
+      if (msg == WM_SIZE||msg==WM_DPICHANGED_AFTERPARENT) {
         s->layout();
         return 0;
       }
@@ -859,24 +1010,21 @@ Result<void> NativeSnippetEditor::show_embedded(std::shared_ptr<SnippetEditorSes
   wc.hCursor = LoadCursor(nullptr, IDC_ARROW);
   wc.hbrBackground = reinterpret_cast<HBRUSH>(COLOR_WINDOW + 1);
   RegisterClassW(&wc);
+  auto dpi=GetDpiForSystem();
   s->window = CreateWindowExW(WS_EX_CONTROLPARENT, wc.lpszClassName,
-                              lw(L"Cliptiq Snippets"), parent ? WS_CHILD|WS_CLIPCHILDREN : WS_OVERLAPPEDWINDOW,
-                              parent?0:CW_USEDEFAULT, parent?0:CW_USEDEFAULT, 920, 700, reinterpret_cast<HWND>(parent),
+                              lw(L"Cliptiq Snippets"), parent ? WS_CHILD|WS_CLIPCHILDREN : WS_OVERLAPPEDWINDOW|WS_CLIPCHILDREN,
+                              parent?0:CW_USEDEFAULT, parent?0:CW_USEDEFAULT, MulDiv(920,dpi,96), MulDiv(700,dpi,96), reinterpret_cast<HWND>(parent),
                               nullptr, wc.hInstance, s.get());
   if (!s->window)
     return Error{ErrorCode::Io, "Cannot create editor window"};
   windows::set_application_icons(s->window);
-  if(s->font)DeleteObject(s->font);
-  s->font=CreateFontW(-MulDiv(10,GetDpiForWindow(s->window),72),0,0,0,FW_NORMAL,FALSE,FALSE,FALSE,DEFAULT_CHARSET,OUT_DEFAULT_PRECIS,CLIP_DEFAULT_PRECIS,CLEARTYPE_QUALITY,DEFAULT_PITCH,L"Segoe UI");
-  s->font_dpi=GetDpiForWindow(s->window);
-  auto font=s->font;
+  s->font_dpi=0;
   auto control = [&](const wchar_t *type, const wchar_t *text, int id,
                      DWORD style, DWORD extra = 0) -> HWND {
     auto w = CreateWindowExW(
         extra, type, text, WS_CHILD | WS_VISIBLE | WS_TABSTOP | style, 0, 0,
         100, 26, s->window, reinterpret_cast<HMENU>(std::uintptr_t(id)),
         wc.hInstance, nullptr);
-    SendMessageW(w, WM_SETFONT, reinterpret_cast<WPARAM>(font), TRUE);
     return w;
   };
   const wchar_t *names[] = {lw(L"Add Folder"),
@@ -886,8 +1034,7 @@ Result<void> NativeSnippetEditor::show_embedded(std::shared_ptr<SnippetEditorSes
                             lw(L"Redo")
   };
   for (int n = 0; n < int(sizeof(names) / sizeof(names[0])); ++n) {
-    auto button = control(L"BUTTON", names[n], 507 + n, BS_PUSHBUTTON);
-    MoveWindow(button, 12 + n * 84, 12, 80, 30, TRUE);
+    auto button = control(L"BUTTON", names[n], 507 + n, BS_OWNERDRAW);
     if (n == 1)
       s->addSnippet = button;
     if (n == 3)
@@ -896,23 +1043,25 @@ Result<void> NativeSnippetEditor::show_embedded(std::shared_ptr<SnippetEditorSes
       s->redo = button;
   }
   s->tree = control(WC_TREEVIEWW, L"", 501,
-                    TVS_EDITLABELS | TVS_HASBUTTONS | TVS_HASLINES | TVS_LINESATROOT |
-                        TVS_SHOWSELALWAYS | TVS_CHECKBOXES,
-                    WS_EX_CLIENTEDGE);
+                    TVS_EDITLABELS | TVS_HASBUTTONS | TVS_FULLROWSELECT | TVS_LINESATROOT |
+                        TVS_SHOWSELALWAYS);
+  // Initialize state images before inserting saved check states. Enabling
+  // checkboxes during creation can reset them on the first paint.
+  SetWindowLongPtrW(s->tree,GWL_STYLE,GetWindowLongPtrW(s->tree,GWL_STYLE)|TVS_CHECKBOXES);
   s->enabled = control(L"BUTTON", lw(L"Enabled in menu"), 503, BS_AUTOCHECKBOX);
   s->body = control(MSFTEDIT_CLASS, L"", 504,
-                    ES_MULTILINE | ES_AUTOVSCROLL | ES_WANTRETURN | WS_VSCROLL,
-                    WS_EX_CLIENTEDGE);
+                    ES_MULTILINE | ES_AUTOVSCROLL | ES_WANTRETURN | WS_VSCROLL);
   if (!s->tree || !s->body)
     return Error{ErrorCode::Io, "Cannot create editor controls"};
   SendMessageW(s->body, EM_SETTEXTMODE, TM_PLAINTEXT, 0);
   SendMessageW(s->body, EM_SETUNDOLIMIT, 0, 0);
   SendMessageW(s->body, EM_EXLIMITTEXT, 0, 16 * 1024 * 1024);
   SendMessageW(s->body, EM_SETEVENTMASK, 0, ENM_CHANGE);
-  if(parent)control(L"BUTTON",lw(L"Copy"),515,BS_PUSHBUTTON);
+  SetWindowSubclass(s->enabled,windows::style::paint_button,2,2);
+  if(parent)control(L"BUTTON",lw(L"Copy"),515,BS_OWNERDRAW);
   s->message = control(L"STATIC",
                        lw(L"Changes save locally. Undo history resets when you change selected item."),
-                       513, 0);
+                       513, SS_NOPREFIX);
   SetWindowSubclass(s->tree, State::edit_proc, 1,
                     reinterpret_cast<DWORD_PTR>(s.get()));
   SetWindowSubclass(s->body, State::edit_proc, 1,
@@ -924,6 +1073,7 @@ Result<void> NativeSnippetEditor::show_embedded(std::shared_ptr<SnippetEditorSes
       s->target = nullptr;
     }
   }
+  s->theme();
   if(parent){RECT bounds{};GetClientRect(reinterpret_cast<HWND>(parent),&bounds);MoveWindow(s->window,0,0,bounds.right,bounds.bottom,TRUE);}
   s->layout();
   s->rebuild();

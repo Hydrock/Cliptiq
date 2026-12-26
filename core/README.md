@@ -63,4 +63,4 @@ T13: [desktop lifecycle, autostart, locale and accessibility boundaries](LIFECYC
 
 T14: [optional offline migration and source-preservation contract](MIGRATION.md).
 
-T15: [native update routes, bounded optional Sparkle and local diagnostics](UPDATES.md).
+T15: [native update routes and bounded optional Sparkle](UPDATES.md).

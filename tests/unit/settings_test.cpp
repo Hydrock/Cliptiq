@@ -70,6 +70,33 @@ int main() {
               *default_settings(CapturePlatform::MacOS).hotkeys.at("main")) ==
           "Shift+Super+V");
   });
+  test("diagnostics_preference_is_ignored_and_removed_on_save", [] {
+    for (auto platform : {CapturePlatform::Windows, CapturePlatform::MacOS,
+                          CapturePlatform::X11}) {
+      auto store = take(open_store(":memory:"));
+      auto settings = default_settings(platform);
+      CHECK(!settings.values.count("diagnostics"));
+      CHECK(!edit_settings(settings, {{"diagnostics", "1"}}));
+      settings.values["history_count"] = "47";
+      CHECK(save_settings(store, settings));
+      for (auto value : {"0", "1"}) {
+        auto sql = std::string("INSERT INTO settings VALUES('t09.diagnostics','") + value + "')";
+        CHECK(sqlite3_exec(store.connection(), sql.c_str(), nullptr, nullptr, nullptr) == SQLITE_OK);
+        auto loaded = take(load_settings(store, platform));
+        CHECK(loaded.values == settings.values);
+        Capabilities caps;
+        caps.platform = platform;
+        for (const auto &field : settings_fields(loaded, caps))
+          CHECK(field.key != "diagnostics");
+        CHECK(save_settings(store, loaded));
+        sqlite3_stmt *query = nullptr;
+        CHECK(sqlite3_prepare_v2(store.connection(),
+              "SELECT 1 FROM settings WHERE key='t09.diagnostics'", -1, &query, nullptr) == SQLITE_OK);
+        CHECK(sqlite3_step(query) == SQLITE_DONE);
+        sqlite3_finalize(query);
+      }
+    }
+  });
   test("retired_tray_and_sound_styles_allow_existing_profiles", [] {
     auto store=take(open_store(":memory:"));auto settings=default_settings(CapturePlatform::Windows);
     CHECK(!settings.values.count("tray"));

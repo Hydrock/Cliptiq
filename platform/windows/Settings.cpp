@@ -6,6 +6,7 @@
 #include <windows.h>
 #include <commctrl.h>
 #include "ApplicationIcon.hpp"
+#include "DesktopStyle.hpp"
 #include <algorithm>
 // clang-format on
 namespace cliptiq {
@@ -31,74 +32,8 @@ std::string text(HWND w) {
                         nullptr);
   return out;
 }
-constexpr COLORREF shell = RGB(250,250,250), group = RGB(248,248,248),
-    line = RGB(229,229,229), ink = RGB(23,23,23), secondary = RGB(85,85,85),
-    accent = RGB(72,93,221), paper = RGB(255,255,255);
+using namespace windows::style;
 
-int scale(HWND w, int n) {
-  auto dpi = GetDpiForWindow(w);
-  return MulDiv(n, dpi ? dpi : 96, 96);
-}
-
-void box(HDC dc, RECT r, COLORREF fill, COLORREF edge, int radius = 0) {
-  auto brush = SelectObject(dc, GetStockObject(DC_BRUSH));
-  auto pen = SelectObject(dc, GetStockObject(DC_PEN));
-  SetDCBrushColor(dc, fill);
-  SetDCPenColor(dc, edge);
-  RoundRect(dc, r.left, r.top, r.right, r.bottom, radius*2, radius*2);
-  SelectObject(dc, pen);
-  SelectObject(dc, brush);
-}
-
-void draw(HDC dc, HFONT font, COLORREF color, RECT r, const wchar_t *str) {
-  auto old = SelectObject(dc, font);
-  SetBkMode(dc, TRANSPARENT);
-  SetTextColor(dc, color);
-  DrawTextW(dc, str, -1, &r, DT_SINGLELINE | DT_VCENTER | DT_NOPREFIX | DT_END_ELLIPSIS);
-  SelectObject(dc, old);
-}
-
-// Keep the native button's keyboard, accessibility and BM_GETCHECK semantics.
-LRESULT CALLBACK paint_button(HWND w, UINT msg, WPARAM wp, LPARAM lp,
-                              UINT_PTR, DWORD_PTR toggle) {
-  if (msg != WM_PAINT && msg != WM_PRINTCLIENT) {
-    auto result=DefSubclassProc(w,msg,wp,lp);
-    if (msg==BM_SETCHECK || msg==BM_SETSTATE || msg==WM_SETFOCUS ||
-        msg==WM_KILLFOCUS || msg==WM_ENABLE)
-      InvalidateRect(w,nullptr,FALSE);
-    return result;
-  }
-  PAINTSTRUCT ps{};
-  auto dc = msg == WM_PAINT ? BeginPaint(w, &ps) : reinterpret_cast<HDC>(wp);
-  auto px = [w](int n){ return scale(w,n); };
-  RECT r{};
-  GetClientRect(w,&r);
-  bool enabled = IsWindowEnabled(w);
-  bool focus = GetFocus() == w;
-  bool down = SendMessageW(w,BM_GETSTATE,0,0) & BST_PUSHED;
-  if (toggle) {
-    box(dc,r,group,group);
-    int x = r.right-px(28), y = (r.bottom-px(16))/2;
-    bool on = SendMessageW(w,BM_GETCHECK,0,0) == BST_CHECKED;
-    COLORREF fill = !enabled ? line : on ? accent : RGB(218,218,218);
-    box(dc,{x,y,x+px(24),y+px(16)},fill,enabled && on ? accent : RGB(185,185,185),px(4));
-    x += px(on ? 10 : 2);
-    box(dc,{x,y+px(2),x+px(12),y+px(14)},down ? line : paper,paper,px(2));
-    if (focus) DrawFocusRect(dc,&r);
-  } else {
-    box(dc,r,paper,paper);
-    box(dc,r,down ? line : paper,focus ? accent : RGB(210,210,210),px(5));
-    wchar_t title[256]{};
-    GetWindowTextW(w,title,256);
-    auto old=SelectObject(dc,reinterpret_cast<HFONT>(SendMessageW(w,WM_GETFONT,0,0)));
-    SetBkMode(dc,TRANSPARENT);
-    SetTextColor(dc,enabled ? ink : secondary);
-    DrawTextW(dc,title,-1,&r,DT_SINGLELINE|DT_CENTER|DT_VCENTER|DT_END_ELLIPSIS);
-    SelectObject(dc,old);
-  }
-  if (msg == WM_PAINT) EndPaint(w,&ps);
-  return 0;
-}
 // Only paint the closed face. Windows still owns the popup and selection.
 LRESULT CALLBACK paint_choice(HWND w, UINT msg, WPARAM wp, LPARAM lp,
                               UINT_PTR, DWORD_PTR) {
@@ -160,6 +95,7 @@ struct NativeSettings::State : std::enable_shared_from_this<State> {
   HWND window = nullptr, navigation = nullptr, message = nullptr;
   Settings settings;
   std::function<void(void*)> advanced;
+  std::function<void()> update_check;
   std::function<void()> snippet_security;
   HFONT font = nullptr, help_font = nullptr;
   HFONT heading = nullptr, symbols = nullptr;
@@ -368,6 +304,10 @@ struct NativeSettings::State : std::enable_shared_from_this<State> {
           SetDCBrushColor(dc,bg);
           SetTextColor(dc,GetPropW(child,L"Cliptiq.Help") || !IsWindowEnabled(child) ? secondary : ink);
           return reinterpret_cast<LRESULT>(GetStockObject(DC_BRUSH));
+        }
+        if (msg == WM_COMMAND && HIWORD(wp)==BN_CLICKED && LOWORD(wp) == 304) {
+          if (p->state->update_check) p->state->update_check();
+          return 0;
         }
         if (msg == WM_COMMAND && HIWORD(wp)==BN_CLICKED && LOWORD(wp) == 302) { if(p->state->advanced) p->state->advanced(w); return 0; }
         if (msg == WM_COMMAND && HIWORD(wp)==BN_CLICKED && LOWORD(wp) == 101 && p->state->snippet_security) {
@@ -769,7 +709,7 @@ NativeSettings::show(Settings settings, const Capabilities &caps,
     if(boolean) SetWindowSubclass(control,paint_button,2,1);
     bool start=s->pages[p].rows.empty() || f.key=="confirm_clear" || f.key=="login" ||
       f.key=="numbered" || f.key=="tooltips" || f.key=="image_previews" ||
-      f.key=="excluded" || f.key=="screenshots" || f.key=="diagnostics";
+      f.key=="excluded" || f.key=="screenshots";
     wchar_t glyph=f.shortcut ? L'\uE765' : f.key=="locale" ? L'\uE774' :
       f.key=="history_count" ? L'\uE81C' : f.key=="sort" ? L'\uE8CB' :
       f.key=="cleanup_seconds" ? L'\uE823' : f.key=="login" ? L'\uE7E8' :
@@ -784,6 +724,14 @@ NativeSettings::show(Settings settings, const Capabilities &caps,
     s->pages[p].rows_bottom=rows[p];
   }
   if(s->advanced) s->advanced(s->pages[9].window);
+  if (s->update_check) {
+    constexpr int page = int(SettingsGroup::Updates);
+    auto button = CreateWindowExW(0, L"BUTTON", lw(L"Check for Updates"),
+      WS_CHILD | WS_VISIBLE | WS_TABSTOP, 24, rows[page]+16, 360, 36,
+      s->pages[page].window, reinterpret_cast<HMENU>(304), wc.hInstance, nullptr);
+    SendMessageW(button, WM_SETFONT, reinterpret_cast<WPARAM>(font), TRUE);
+    s->pages[page].height=rows[page]+68;
+  }
   auto version=std::wstring(L"Cliptiq ")+wide(CLIPTIQ_APP_VERSION);
   auto about=CreateWindowExW(0,L"STATIC",version.c_str(),WS_CHILD|WS_VISIBLE,
     24,rows[7]+12,800,30,s->pages[7].window,nullptr,wc.hInstance,nullptr);
@@ -861,6 +809,7 @@ bool NativeSettings::confirm_clear() const {
                      L"Cliptiq", MB_OKCANCEL | MB_ICONQUESTION) == IDOK;
 }
 void NativeSettings::advanced(std::function<void(void*)> cb) { state_->advanced=std::move(cb); }
+void NativeSettings::update_check(std::function<void()> cb) { state_->update_check=std::move(cb); }
 void NativeSettings::snippet_security(std::function<void()> cb) { state_->snippet_security=std::move(cb); }
 void NativeSettings::sound_preview(std::function<void(bool, int)> callback) {
   state_->preview = std::move(callback);

@@ -5,8 +5,7 @@ namespace cliptiq {
 namespace {
 // In the wire's coordinate system each bend is a semicircle between
 // parallel runs. The two free ends have round caps.
-bool on_paperclip(double x, double y) {
-  constexpr double radius = 1.2;
+bool on_paperclip(double x, double y, double radius = 1.2) {
   auto run = [&](double left, double right, double height) {
     const double dx = x - std::clamp(x, left, right), dy = y - height;
     return dx * dx + dy * dy <= radius * radius;
@@ -20,66 +19,50 @@ bool on_paperclip(double x, double y) {
          run(-5, 7, -6) || (x > 7 && bend(7, -2, 4)) ||
          run(-4, 7, 2) || (x < -4 && bend(-4, 0, 2)) || run(-4, 5, -2);
 }
-} // namespace
-
-MenuImage paperclip_icon(unsigned size, bool update_available, bool dark_background) {
-  size = std::clamp(size, 16u, 64u);
-  MenuImage icon{size, size, Bytes(size_t(size)*size*4)};
+// Launcher icons and the Linux status notifier cannot select a theme.
+// Add a light keyline outside the same wire used by the adaptive tray icons.
+MenuImage render_paperclip(unsigned size, bool update_available, bool dark_background,
+                           bool outline) {
   const unsigned ink = dark_background ? 248 : 32;
-  constexpr unsigned samples = 4;
+  MenuImage icon{size, size, Bytes(size_t(size)*size*4)};
   constexpr double diagonal = 0.7071067811865476;
+  const double outer = 1.2 + std::clamp(20.0 / size, 0.38, 0.8);
   for (unsigned y = 0; y < size; ++y) {
     for (unsigned x = 0; x < size; ++x) {
-      unsigned coverage = 0;
-      for (unsigned sy = 0; sy < samples; ++sy) {
-        for (unsigned sx = 0; sx < samples; ++sx) {
-          const double u = (x + (sx + 0.5)/samples)*24/size - 12;
-          const double v = (y + (sy + 0.5)/samples)*24/size - 12.4;
-          coverage += on_paperclip((u-v)*diagonal, (u+v)*diagonal);
+      unsigned wire = 0, coverage = 0;
+      for (unsigned sy = 0; sy < 4; ++sy) {
+        for (unsigned sx = 0; sx < 4; ++sx) {
+          double u = (x + (sx + .5)/4)*24/size - 12;
+          double v = (y + (sy + .5)/4)*24/size - 12.4;
+          double a = (u-v)*diagonal, b = (u+v)*diagonal;
+          wire += on_paperclip(a,b);
+          if (outline) coverage += on_paperclip(a,b,outer);
         }
       }
+      if (!outline) coverage = wire;
       if (!coverage) continue;
-      const auto p = (size_t(y)*size+x)*4;
-      icon.rgba[p] = update_available ? 22 : ink;
-      icon.rgba[p+1] = update_available ? 121 : ink;
-      icon.rgba[p+2] = update_available ? 245 : ink;
+      auto channel = [&](unsigned ink) {
+        return static_cast<unsigned char>((ink*wire + 248*(coverage-wire))/coverage);
+      };
+      auto p = (size_t(y)*size+x)*4;
+      icon.rgba[p] = channel(update_available ? 22 : ink);
+      icon.rgba[p+1] = channel(update_available ? 121 : ink);
+      icon.rgba[p+2] = channel(update_available ? 245 : ink);
       icon.rgba[p+3] = static_cast<unsigned char>((coverage*255+8)/16);
     }
   }
   return icon;
 }
+} // namespace
 
-MenuImage tray_icon(unsigned size, bool update_available){
-  size=std::clamp(size,16u,64u);
-  MenuImage icon{size,size,Bytes(size_t(size)*size*4)};
-  // One clipboard silhouette with light paper and a dark outline. Both tones
-  // are always present, so no theme detection or alternate asset is needed.
-  for(unsigned y=0;y<size;++y)for(unsigned x=0;x<size;++x){
-    unsigned coverage=0, paper_samples=0;
-    for(unsigned sy=0;sy<4;++sy)for(unsigned sx=0;sx<4;++sx){
-      double u=(x+(sx+.5)/4)*16/size,v=(y+(sy+.5)/4)*16/size;
-      auto rect=[&](double l,double t,double r,double b){return u>=l&&u<r&&v>=t&&v<b;};
-      bool body=rect(3,3,13,15)&&!(rect(3,3,4,4)||rect(12,3,13,4)||rect(3,14,4,15)||rect(12,14,13,15));
-      bool clip=rect(5,1,11,5);
-      if(!body&&!clip)continue;
-      bool paper=rect(4,4,12,14);
-      bool line=rect(6,7,10,8)||rect(6,9,10,10)||rect(6,11,9,12);
-      bool light=clip?rect(6,2,10,4):(paper&&!line);
-      if (light) ++paper_samples;
-      ++coverage;
-    }
-    if (!coverage) continue;
-    const auto p = (size_t(y)*size+x)*4;
-    auto channel = [&](unsigned ink) {
-      return static_cast<unsigned char>((248*paper_samples + ink*(coverage-paper_samples))/coverage);
-    };
-    icon.rgba[p] = channel(update_available ? 0 : 38);
-    icon.rgba[p+1] = channel(update_available ? 112 : 38);
-    icon.rgba[p+2] = channel(update_available ? 235 : 38);
-    icon.rgba[p+3] = static_cast<unsigned char>((coverage*255+8)/16);
-  }
-  return icon;
+MenuImage paperclip_icon(unsigned size, bool update_available, bool dark_background) {
+  return render_paperclip(std::clamp(size, 16u, 64u), update_available, dark_background, false);
 }
+
+MenuImage tray_icon(unsigned size, bool update_available) {
+  return render_paperclip(std::clamp(size, 16u, 256u), update_available, false, true);
+}
+
 std::optional<MenuImage> menu_preview(const MenuItem &item,
                                       const NativeMenuOptions &o,
                                       const MenuPreviewProvider &provider) {

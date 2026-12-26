@@ -1,4 +1,18 @@
-# Universal tray icon — 2026-11-12
+# Cliptiq application and tray icons
+
+Windows, macOS and Linux use the same paperclip geometry in
+`core/src/menu_preview.cpp`. The Windows tray and macOS menu bar adapt to
+the theme and turn blue for updates. Fixed launcher images and the Linux
+status notifier add a light outline for contrast on dark backgrounds.
+
+Build `menu_preview_test` and run
+`python tools/generate-app-icon.py --renderer PATH_TO_menu_preview_test`
+to regenerate the ICO and ICNS files. MSIX and Linux packaging reuse PNG
+frames from the ICO. Run the same command with `--check` to compare the
+resources with the renderer. The Windows `application_icon` test checks
+each embedded EXE frame without launching Cliptiq.
+
+## Historical clipboard design — 2026-11-12
 
 One two-tone clipboard glyph replaces Windows standard/reversed rendering.
 Light paper and dark outline remain visible on light and dark backgrounds.

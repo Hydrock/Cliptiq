@@ -543,6 +543,20 @@ int host(int argc, char **argv) {
     capabilities.auto_paste = paste.capability();
     capabilities.hotkeys = hotkeys.capability();
     std::function<void()> show_settings;
+#ifdef CLIPTIQ_WITH_UPDATES
+    auto check_updates = [&] {
+      auto stamp=std::chrono::duration_cast<std::chrono::seconds>(
+          std::chrono::system_clock::now().time_since_epoch()).count();
+      auto saved=save_update_attempt(store,stamp);
+      if(!saved) std::cerr<<saved.error().message<<'\n';
+      auto result=updates.check_now();
+      if(result || result.error().code==ErrorCode::Busy)
+        settings_window.status(tr("Checking for updates…"));
+      else
+        settings_window.status(tr("Could not check for updates. Try again later."));
+    };
+    if(!smoke) settings_window.update_check(check_updates);
+#endif
     std::string active_folder;
     auto filter_model = [&](MenuModel &m) {
       for (auto it = m.items.begin(); it != m.items.end();) {
@@ -699,17 +713,11 @@ int host(int argc, char **argv) {
       }
       else if(command.action==MenuAction::CheckUpdates){
         if(!smoke){
-          auto stamp=std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count();
-          ok(save_update_attempt(store,stamp));
-          auto r=updates.check_now();
-          if(!r)std::cerr<<r.error().message<<'\n';
 #if !defined(__APPLE__) && !defined(_WIN32)
           if(show_settings)show_settings();
 #endif
-          settings_window.status(updates.status()+"; last attempt="+std::to_string(stamp));
+          check_updates();
         }
-      }else if(command.action==MenuAction::ExportDiagnostics){
-        if(!smoke){auto r=updates.export_diagnostics();if(!r)std::cerr<<r.error().message<<'\n';}
       }
 #endif
       else if (command.action == MenuAction::OpenSettings) {
@@ -766,7 +774,7 @@ int host(int argc, char **argv) {
           i.action == MenuAction::OpenSettings ||
 #endif
 #ifndef CLIPTIQ_WITH_UPDATES
-          i.action==MenuAction::CheckUpdates || i.action==MenuAction::ExportDiagnostics || i.action==MenuAction::DownloadUpdates ||
+          i.action==MenuAction::CheckUpdates || i.action==MenuAction::DownloadUpdates ||
 #endif
           false)
         i.enabled = false;
@@ -1208,9 +1216,14 @@ int host(int argc, char **argv) {
       if (!smoke && updates.poll()) {
 #if defined(__APPLE__) || defined(_WIN32)
         ui.set_update_tag(updates.available_tag());
+        settings_window.status(tr(!updates.last_check_succeeded()
+            ? "Could not check for updates. Try again later."
+            : updates.available_tag().empty() ? "Cliptiq is up to date."
+                                              : "A new version of Cliptiq is available"));
         updates.present_result();
-#endif
+#else
         settings_window.status(updates.status());
+#endif
         refresh = true;
       }
       if(!smoke&&now-update_polled>=std::chrono::minutes(1)){

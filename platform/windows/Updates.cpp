@@ -1,10 +1,7 @@
 #include <windows.h>
 #include <shellapi.h>
-#include <commdlg.h>
 #include <winhttp.h>
 #include "../Updates.hpp"
-#include <filesystem>
-#include <fstream>
 #include <chrono>
 #include "UpdateInstaller.hpp"
 #include "../LocaleNative.hpp"
@@ -185,12 +182,5 @@ Result<void> NativeUpdates::open_download(){
   if(newer_release_tag(version_tag(available_tag_),CLIPTIQ_VERSION))url+=L"/tag/"+wide(available_tag_);
   auto r=ShellExecuteW(nullptr,L"open",url.c_str(),nullptr,nullptr,SW_SHOWNORMAL);
   if(reinterpret_cast<INT_PTR>(r)<=32)return Error{ErrorCode::Io,"Cannot open project releases"};return {};
-}
-Result<void> NativeUpdates::export_diagnostics(){
-  wchar_t path[32768]=L"Cliptiq-diagnostics.txt";
-  OPENFILENAMEW f{};f.lStructSize=sizeof(f);f.lpstrFile=path;f.nMaxFile=32768;f.lpstrFilter=L"Text files\0*.txt\0\0";f.lpstrDefExt=L"txt";f.Flags=OFN_OVERWRITEPROMPT|OFN_NOCHANGEDIR|OFN_PATHMUSTEXIST;
-  if(!GetSaveFileNameW(&f)){if(CommDlgExtendedError())return Error{ErrorCode::Io,"Cannot open diagnostics picker"};return {};}
-  std::ofstream out(std::filesystem::path(path),std::ios::binary);out<<local_diagnostics();out.flush();
-  if(!out)return Error{ErrorCode::Io,"Cannot export local diagnostics"};return {};
 }
 }

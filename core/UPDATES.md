@@ -1,4 +1,6 @@
-# T15 update/diagnostics contract
+# T15 update contract
+
+Use **Settings → Updates → Check for Updates** for an immediate check, even when scheduled checks are disabled. The button uses the same provider as the tray command. It does not apply unsaved settings or install an update without confirmation.
 
 ## GitHub Releases on macOS
 
@@ -29,10 +31,10 @@ See [delivery routes and bounded SDK build](../packaging/updates/README.md), [pr
 
 Version format is strict unsigned canonical MAJOR.MINOR.PATCH, no leading zeros/build/prerelease suffix, components≤UINT32_MAX. Stable hints ignore non-stable tags and choose the highest newer supported version, independent of publish order. Unknown channel/target/route, zero/oversized package, malformed version, unapproved URL or missing signing metadata rejects. Policy-provider tests cover offline/timeout, invalid/missing signature, wrong platform/arch, downgrade, size ceiling, cancellation and no package-managed overwrite. Native Authenticode and SDK CLI fixtures separately exercise real cryptographic verifiers.
 
-Settings keys: updates_auto (macOS and Windows default 1, others 0), updates_interval (86400/604800/2592000, macOS and Windows default 86400, others 604800). update.last_attempt is stored outside t09.* so Apply does not reset it; failures are attempts, not success. Future/invalid timestamps fail conservatively. Current version and attempt/status are visible in the menu/settings status. Manual check, download/instructions and local diagnostics export are native menu actions. Linux workers poll the fixed project Atom feed only on manual action or opt-in schedule; no network by default/smoke. Cliptiq owns scheduling. Sparkle starts only after the user chooses to update.
+Settings keys: updates_auto (macOS and Windows default 1, others 0), updates_interval (86400/604800/2592000, macOS and Windows default 86400, others 604800). update.last_attempt is stored outside t09.* so Apply does not reset it; failures are attempts, not success. Future/invalid timestamps fail conservatively. Current version and attempt/status are visible in the menu/settings status. Native menu actions cover manual checks and downloads. Linux workers poll the fixed project Atom feed only on manual action or opt-in schedule; no network by default/smoke. Cliptiq owns scheduling. Sparkle starts only after the user chooses to update.
 
 Both Sparkle downloader targets compile a SHA-pinned narrow source patch: ephemeral uncached NSURLSession,20s resource timeout,128KiB temporary appcast and5MiB persistent update retained-byte limits, checked before append even for unknown length. Only complete bounded archives are written inside a private exclusive directory. The upstream installer/Ed25519 verification is unchanged. The memory ceiling describes retained application response data, not total NSURLSession/process RSS. A native synthetic transport fixture demonstrates RED with original source and GREEN with bounded source, including a valid response and both oversized modes. A real configured feed/update installation remains manual acceptance.
 
 Portable Windows/Linux unattended installation is not implemented; package-manager files are never overwritten. No hidden update/rollback helper is fetched after installation. Windows optional verification utility inspects trust plus exact publisher certificate pin but never launches code. Production identities, own appcast, signed installers/repositories, actual cancellation/relaunch/rollback and clean-system verification remain OPEN. T16 is excluded.
 
-Local diagnostics are a constant whitelist without Store access; user approved replacing Firebase/Crashlytics. See privacy.md for deliberate service-parity differences.
+The updater must not generate, export or upload diagnostic reports. See the [privacy policy](../docs/support/privacy.md).

@@ -14,6 +14,12 @@ class Workspace {
   HWND snippet_panel_ = nullptr;
   bool editor_mounted_ = false;
   HFONT font_ = nullptr, title_font_ = nullptr, bold_font_ = nullptr;
+  HFONT small_font_ = nullptr, icons_ = nullptr;
+  RECT panel_{}, search_{}, entries_{}, detail_{};
+  int footer_ = 0;
+  void fonts();
+  void paint(HDC);
+  void button(const DRAWITEMSTRUCT&);
   HBITMAP bitmap_ = nullptr;
   HIMAGELIST row_images_ = nullptr;
   std::vector<HWND> children_;

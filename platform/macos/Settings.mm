@@ -59,12 +59,14 @@ using namespace cliptiq;
   std::function<void()> closed;
   std::function<void()> advanced;
   std::function<void()> changePassword;
+  std::function<void()> checkUpdates;
   std::function<void()> snippetSecurity;
   std::function<void(bool)> preview;
   CliptiqShortcutEditor *editor;
 }
 - (void)advanced:(id)sender;
 - (void)changePassword:(id)sender;
+- (void)checkUpdates:(id)sender;
 - (void)snippetSecurity:(id)sender;
 - (void)apply:(id)sender;
 - (void)preview:(id)sender;
@@ -76,6 +78,7 @@ using namespace cliptiq;
 }
 - (void)advanced:(id)sender { (void)sender;if(advanced)advanced(); }
 - (void)changePassword:(id)sender { if (changePassword) changePassword(); }
+- (void)checkUpdates:(id)sender { (void)sender;if(checkUpdates)checkUpdates(); }
 - (void)snippetSecurity:(id)sender { (void)sender;if(snippetSecurity)snippetSecurity(); }
 - (void)preview:(id)sender { if (preview) preview([sender tag] != 0); }
 - (void)apply:(id)sender {
@@ -123,6 +126,7 @@ struct NativeSettings::State : std::enable_shared_from_this<State> {
   Settings settings;
   std::function<void(void*)> advanced;
   std::function<void()> change_password;
+  std::function<void()> update_check;
   std::function<void()> snippet_security;
   std::function<Result<void>()> apply_advanced;
   NSTabView *tabs=nil;
@@ -350,6 +354,12 @@ NativeSettings::show(Settings settings, const Capabilities &caps,
     }
     s->controls.push_back({f.key, control, boolean, multiline});
   }
+  if(page==unsigned(SettingsGroup::Updates) && s->update_check){
+    s->target->checkUpdates=s->update_check;
+    auto button=[NSButton buttonWithTitle:loc(@"Check for Updates")
+                                   target:s->target action:@selector(checkUpdates:)];
+    [stacks[page] addArrangedSubview:button];
+  }
   if(page==unsigned(SettingsGroup::Sounds)){
   auto previews = [NSStackView new];
   previews.orientation = NSUserInterfaceLayoutOrientationVertical;
@@ -404,6 +414,7 @@ void NativeSettings::advanced(std::function<void(void*)> cb) { state_->advanced=
 void NativeSettings::change_master_password(std::function<void()> cb) {
   state_->change_password = std::move(cb);
 }
+void NativeSettings::update_check(std::function<void()> cb) { state_->update_check=std::move(cb); }
 void NativeSettings::snippet_security(std::function<void()> cb) { state_->snippet_security=std::move(cb); }
 void NativeSettings::sound_preview(std::function<void(bool, int)> callback) {
   state_->preview = std::move(callback);

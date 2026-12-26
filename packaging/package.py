@@ -1,8 +1,9 @@
 """Build relocatable CI candidates, package them, inspect native closure and budgets.
 No application installation, publisher signing or release publication is performed.
 """
-import re,argparse,hashlib,importlib.util,io,json,os,pathlib,platform,shutil,struct,subprocess,sys,tarfile,tempfile,zlib
+import re,argparse,hashlib,importlib.util,io,json,os,pathlib,platform,shutil,subprocess,sys,tarfile,tempfile
 ROOT=pathlib.Path(__file__).resolve().parents[1];sys.path.insert(0,str(ROOT/'tools'))
+from app_icon import icon_frames
 from distribution import inspect_binary,system_import,validate_distribution
 parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('--build',type=pathlib.Path);parser.add_argument('--variant',choices=['base','ocr'],default='base');args=parser.parse_args()
 target={'Darwin':'macos','Windows':'windows','Linux':'linux'}[platform.system()];arch={'AMD64':'x86_64','arm64':'aarch64','ARM64':'aarch64'}.get(platform.machine(),platform.machine());build=(args.build or ROOT/'out'/(f"ocr-{platform.system()}-{'native' if target=='macos' else 'tesseract'}" if args.variant=='ocr' else f'core-{platform.system()}-release')).resolve();out=ROOT/'out'/f't17-{target}-{arch}-{args.variant}'
@@ -21,6 +22,10 @@ print(run(cmake,'--install',build,'--prefix',prefix))
 if target=='linux':
  (payload/'usr/bin').mkdir(parents=True);(payload/'usr/bin/cliptiq').symlink_to('../lib/cliptiq/bin/cliptiq')
  desktop=payload/'usr/share/applications';desktop.mkdir(parents=True);shutil.copy2(ROOT/'resources/linux/io.github.hydrock.cliptiq.desktop',desktop)
+ for size,png in icon_frames().items():
+  if size not in (16,24,32,48,64,96,128,256):continue
+  icons=payload/f'usr/share/icons/hicolor/{size}x{size}/apps';icons.mkdir(parents=True,exist_ok=True)
+  (icons/'io.github.hydrock.cliptiq.png').write_bytes(png)
  binary=prefix/'bin/cliptiq';licenses=payload/'usr/share/cliptiq/licenses'
 elif target=='windows':binary=payload/'Cliptiq.exe';licenses=payload/'licenses'
 else:binary=payload/'Cliptiq.app/Contents/MacOS/Cliptiq';licenses=payload/'licenses'
@@ -36,7 +41,7 @@ if args.variant=='ocr' and target!='macos':shutil.copytree(ROOT/'packaging/ocr/l
 if target=='macos':print(run('codesign','--force','--deep','--sign','-',payload/'Cliptiq.app'));print(run('codesign','--verify','--deep','--strict',payload/'Cliptiq.app'))
 print(run(binary,'--version'))
 cache=(build/'CMakeCache.txt').read_text(encoding='utf-8');compiler=[line for line in cache.splitlines() if line.startswith(('CMAKE_CXX_COMPILER:','CMAKE_CXX_FLAGS_MINSIZEREL:','CMAKE_MSVC_RUNTIME_LIBRARY:','CMAKE_OSX_DEPLOYMENT_TARGET:','CLIPTIQ_OCR_ENGINE:','ocr_index:'))]
-manifest={'schema_version':1,'target':target,'arch':arch,'variant':args.variant,'version':'0.1.5','source_commit':run('git','rev-parse','HEAD',cwd=ROOT).strip(),'source_dirty':bool(run('git','status','--porcelain',cwd=ROOT).strip()),'manual_acceptance':'open','release_ready':False,'signature':'ad-hoc only' if target=='macos' else 'unsigned candidate','project_license':'OPEN: no new project license selected by packaging','clean_machine_dependency_delta_bytes':None,'toolchain':{'cmake':run(cmake,'--version').splitlines()[0],'platform':platform.platform(),'configuration':compiler},'files':[],'symlinks':[],'binaries':[],'system_dependencies':[]}
+manifest={'schema_version':1,'target':target,'arch':arch,'variant':args.variant,'version':'0.1.7','source_commit':run('git','rev-parse','HEAD',cwd=ROOT).strip(),'source_dirty':bool(run('git','status','--porcelain',cwd=ROOT).strip()),'manual_acceptance':'open','release_ready':False,'signature':'ad-hoc only' if target=='macos' else 'unsigned candidate','project_license':'OPEN: no new project license selected by packaging','clean_machine_dependency_delta_bytes':None,'toolchain':{'cmake':run(cmake,'--version').splitlines()[0],'platform':platform.platform(),'configuration':compiler},'files':[],'symlinks':[],'binaries':[],'system_dependencies':[]}
 for p in sorted(payload.rglob('*')):
  if p.is_symlink():manifest['symlinks'].append(dict(path=p.relative_to(payload).as_posix(),target=os.readlink(p)))
  if p.is_file() and not p.is_symlink():
@@ -51,7 +56,7 @@ manifest_path.parent.mkdir(parents=True,exist_ok=True)
 manifest_path.write_text(json.dumps(manifest,indent=2)+'\n',encoding='utf-8')
 errors=validate_distribution(payload,manifest)
 if errors:raise RuntimeError('; '.join(errors))
-size_tool=ROOT/'tools/size-report.py';zip_path=out/f'cliptiq-0.1.5-{target}-{arch}-{args.variant}.zip'
+size_tool=ROOT/'tools/size-report.py';zip_path=out/f'cliptiq-0.1.7-{target}-{arch}-{args.variant}.zip'
 print(run(sys.executable,size_tool,'--dist',payload,'--archive',zip_path,'--baseline',ROOT/'docs/support/size-baseline.json','--output',out/'size.json'))
 packages=[]
 if target=='linux':
@@ -63,11 +68,11 @@ if target=='linux':
  metadata=out/'metadata';(metadata/'debian').mkdir(parents=True);(metadata/'debian/control').write_text('Source: cliptiq\nSection: utils\nPriority: optional\nMaintainer: Cliptiq contributors\n\nPackage: cliptiq\nArchitecture: any\nDescription: Clipboard history candidate\n')
  depends=run('dpkg-shlibdeps','-O','-e'+str(binary),cwd=metadata).strip().split('shlibs:Depends=',1)[1].splitlines()[0]
  with tempfile.TemporaryDirectory(prefix='cliptiq-deb-') as folder:
-  staging=pathlib.Path(folder);shutil.copytree(payload,staging,dirs_exist_ok=True,symlinks=True);(staging/'DEBIAN').mkdir();(staging/'DEBIAN/control').write_text(f'Package: cliptiq\nVersion: 0.1.5~t17.{manifest["source_commit"][:7]}\nArchitecture: {"amd64" if arch=="x86_64" else "arm64"}\nMaintainer: Cliptiq contributors\nSection: utils\nPriority: optional\nDepends: {depends}\nDescription: Native clipboard history ({args.variant}), unsigned CI candidate\n')
+  staging=pathlib.Path(folder);shutil.copytree(payload,staging,dirs_exist_ok=True,symlinks=True);(staging/'DEBIAN').mkdir();(staging/'DEBIAN/control').write_text(f'Package: cliptiq\nVersion: 0.1.7~t17.{manifest["source_commit"][:7]}\nArchitecture: {"amd64" if arch=="x86_64" else "arm64"}\nMaintainer: Cliptiq contributors\nSection: utils\nPriority: optional\nDepends: {depends}\nDescription: Native clipboard history ({args.variant}), unsigned CI candidate\n')
   staging.chmod(0o755);(staging/'DEBIAN').chmod(0o755);(staging/'DEBIAN/control').chmod(0o644)
   deb=out/f'cliptiq-{arch}-{args.variant}.deb';print(run('dpkg-deb','--root-owner-group','--build',staging,deb));packages.append(deb)
  rpmroot=out/'rpm';rpmroot.mkdir();spec=rpmroot/'cliptiq.spec';spec.write_text(f'''Name: cliptiq
-Version: 0.1.5
+Version: 0.1.7
 Release: 0.t17.{manifest['source_commit'][:7]}
 Summary: Native clipboard history candidate
 License: LicenseRef-Cliptiq-pending
@@ -93,11 +98,8 @@ else:
  if target=='windows':
   # Full MSIX, semantic validation enabled; deliberately unsigned.
   content=out/'msix-content';shutil.copytree(payload,content);assets=content/'Assets';assets.mkdir()
-  def png(size):
-   raw=b''.join(b'\0'+b''.join((bytes([40,105,180,255]) if (size//5<=x<size*4//5 and size//5<=y<size*4//5) else bytes([255,255,255,255])) for x in range(size)) for y in range(size))
-   chunk=lambda name,data:struct.pack('>I',len(data))+name+data+struct.pack('>I',zlib.crc32(name+data)&0xffffffff)
-   return b'\x89PNG\r\n\x1a\n'+chunk(b'IHDR',struct.pack('>IIBBBBB',size,size,8,6,0,0,0))+chunk(b'IDAT',zlib.compress(raw,9))+chunk(b'IEND',b'')
-  for name,size in [('Logo150',150),('Logo44',44),('StoreLogo',50)]:(assets/(name+'.png')).write_bytes(png(size))
+  frames=icon_frames()
+  for name,size in [('Logo150',150),('Logo44',44),('StoreLogo',50)]:(assets/(name+'.png')).write_bytes(frames[size])
   template=(ROOT/'packaging/windows/AppxManifest.xml.in').read_text();(content/'AppxManifest.xml').write_text(template.replace('@ARCH@','x64' if arch=='x86_64' else 'arm64'),encoding='utf-8')
   sdk=pathlib.Path(os.environ.get('ProgramFiles(x86)','C:/Program Files (x86)'))/'Windows Kits/10/bin';tools=sorted(sdk.glob('*/x64/makeappx.exe'))
   if not tools:raise RuntimeError('Windows SDK MakeAppx required')

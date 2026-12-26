@@ -76,8 +76,6 @@ const std::vector<Spec> &specs() {
        "Check for updates automatically", "0", 0, 1, ""},
       {SettingsGroup::Updates, "updates_interval", "Update interval seconds", "604800", 86400, 2592000},
 #endif
-      {SettingsGroup::Updates, "diagnostics", "Send diagnostics", "0", 0, 1,
-       "Local export only; network diagnostics disabled"},
       {SettingsGroup::Beta, "plain_modifier",
        "Plain modifier: 0 off / 1 Ctrl / 2 Shift / 4 Alt / 8 Super", "1", 0, 8},
       {SettingsGroup::Beta, "delete_modifier", "Delete modifier", "0", 0, 8},
@@ -176,7 +174,6 @@ std::string setting_description(const std::string &key) {
     {"unknown_source", "Choose whether to save a copy when Cliptiq cannot identify the app it came from."},
     {"updates_auto", "Check for new releases on a schedule. Confirm before downloading and installing an update."},
     {"updates_interval", "How often to check for a new version when automatic checks are enabled."},
-    {"diagnostics", "Network diagnostics are disabled. Diagnostic information can only be exported locally."},
     {"plain_modifier", "Hold this key when selecting a quick-menu item to paste plain text without formatting."},
     {"delete_modifier", "Hold this key when selecting a history item to delete it instead of pasting it."},
     {"paste_delete_modifier", "Hold this key when selecting a history item to paste it and then remove it from history."},
@@ -363,8 +360,8 @@ Result<Settings> load_settings(Store &store, CapturePlatform platform) {
           detail::invalid("Invalid settings revision");
         result.revision = std::uint64_t(v);
       } else if (key == "tray" || key == "sound_copy_style" ||
-                 key == "sound_paste_style") {
-        // Older builds let users choose the tray icon and sound cues.
+                 key == "sound_paste_style" || key == "diagnostics") {
+        // Retired keys are omitted when the profile is next saved.
         continue;
       } else if (key.rfind("hotkey:", 0) == 0) {
         if(key.rfind("hotkey:folder:",0)==0 && !folder_hotkeys_enabled(platform))continue;

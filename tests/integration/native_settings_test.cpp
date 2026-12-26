@@ -83,6 +83,8 @@ int run() {
     caps.auto_paste = {CapabilityStatus::Limited, "fixture"};
     unsigned applied = 0;
     NativeSettings ui;
+    unsigned checks=0;
+    ui.update_check([&]{++checks;});
     CHECK(ui.show(settings, caps, [&](Settings s) {
       ++applied;
       return save_settings(store, s);
@@ -108,6 +110,16 @@ int run() {
       return true;
     };
     CHECK(shown(navigation));
+    auto update = child(window,304);
+    CHECK(update && !shown(update));
+    auto page = int(SettingsGroup::Updates);
+    CHECK(SendMessageW(navigation,LB_SETCURSEL,page,0)==page);
+    SendMessageW(window,WM_COMMAND,MAKEWPARAM(200,LBN_SELCHANGE),reinterpret_cast<LPARAM>(navigation));
+    CHECK(shown(update) && IsWindowEnabled(update));
+    SendMessageW(update,BM_CLICK,0,0);
+    CHECK(checks==1 && applied==0);
+    SendMessageW(navigation,LB_SETCURSEL,0,0);
+    SendMessageW(window,WM_COMMAND,MAKEWPARAM(200,LBN_SELCHANGE),reinterpret_cast<LPARAM>(navigation));
     CHECK(shown(child(window, 1000)));
     RECT rail{}, first{};
     GetWindowRect(navigation, &rail);
@@ -204,6 +216,10 @@ int run() {
             u8"Настройки Cliptiq");
     auto tabs = find(window, "settings-tabs");
     CHECK(tabs && gtk_notebook_get_n_pages(GTK_NOTEBOOK(tabs)) == 9);
+    auto update=find(window,"check-updates");
+    CHECK(GTK_IS_BUTTON(update));
+    gtk_button_clicked(GTK_BUTTON(update));
+    CHECK(checks==1 && applied==0);
     auto field = find(window, "history_count");
     CHECK(GTK_IS_ENTRY(field));
     gtk_entry_set_text(GTK_ENTRY(field), "5");
@@ -244,8 +260,7 @@ int run() {
     CHECK(!ui.record_chord(take(parse_chord("Ctrl+Alt+W"))));
     gtk_widget_destroy(other);
     gtk_button_clicked(GTK_BUTTON(apply));
-    auto future = find(window, "diagnostics");
-    CHECK(future && !gtk_widget_get_sensitive(future));
+    CHECK(!find(window, "diagnostics"));
     CHECK(gtk_widget_get_sensitive(find(window,"updates_auto")));
     CHECK(gtk_widget_get_sensitive(find(window, "login")));
 #endif

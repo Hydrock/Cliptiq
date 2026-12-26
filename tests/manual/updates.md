@@ -5,7 +5,7 @@
 - [ ] Windows actual signed Cliptiq installer/MSIX manager: publisher identity, tamper, cancellation, restart/data continuity, offline revocation policy and standard-user behavior. The signed Microsoft CRT fixture validates the native verifier, not a Cliptiq release.
 - [ ] Linux actual signed deb/rpm repository update via package manager; managed application never self-overwrites. Tar and Windows portable require explicit user installation and do not promise unattended auto-install/rollback.
 - [ ] Native metadata networking: real proxies/TLS backend availability, offline/DNS/timeout behavior, privacy and update UI responsiveness; no network by default or in smoke. GitHub metadata is not a verified package.
-- [ ] Native diagnostics picker on all OS: cancel/new file/confirmed replacement/write failure; report contains only the published whitelist and no clipboard/snippets/user paths/identifiers. No upload occurs.
+- [ ] On every platform, confirm that settings and menus have no diagnostic upload or export options. Checking for updates must not create a diagnostic report or open a report save dialog.
 - [ ] Clean-system/offline dependency and full signed installer closure measurements remain unverified by hosted development CI.
 
 Manual T04–T14 stays OPEN. T16 has not started.

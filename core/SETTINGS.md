@@ -27,7 +27,7 @@ Default stores use Cliptiq namespaces: `%LOCALAPPDATA%/Cliptiq/history.sqlite3`,
 
 CLI/desktop recovery: `--show-main`, `--show-history`, `--show-snippets`, `--show-settings`, `--show-editor`, `--clear-history`, `--show-folder ID`. `platform/linux/cliptiq-shortcuts.desktop.in` is an uninstalled template for desktop custom-shortcut commands. It starts a review-host process; it is not IPC to an existing instance. Final packaging/lifecycle integration is later-stage work.
 
-Future launch-at-login, screenshot watcher, updater/diagnostics and donation integration remain disabled with reasons; no SDK/service/assets are bundled. Auto-paste and type controls also reflect unavailable platform capabilities honestly. Generic Win32 type icons stay disabled per T07; RGBA previews work.
+The Updates section contains automatic checks and the check interval. Cliptiq offers neither diagnostic uploads nor local report export. Loading a profile ignores the retired `t09.diagnostics` key. The next successful save removes it without a schema change. Auto-paste and type controls also reflect unavailable platform capabilities honestly. Generic Win32 type icons stay disabled per T07; RGBA previews work.
 
 ## Primary references
 

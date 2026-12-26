@@ -95,11 +95,10 @@ int main(int argc,char**argv){
   if (cliptiq::github_release_tag("{}").error().code != cliptiq::ErrorCode::Corrupt) return 7;
 #endif
   // Test bundles intentionally have no release identity/feed: neither shell,
-  // browser, network, installer nor diagnostics picker may run automatically.
+  // browser, network or installer may run automatically.
   if(!u.automatic_available() || u.manages_schedule())return 1;
   for(auto seconds:{86400,604800,2592000})u.preferences(false,seconds);
 
   if(u.status().empty())return 3;
-  if(cliptiq::local_diagnostics().size()>4096)return 4;
   std::cout<<"unconfigured native route fails closed without side effects\n";
 }

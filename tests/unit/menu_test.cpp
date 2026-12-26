@@ -60,7 +60,7 @@ int main() {
     auto m = take(build_menu(db, MenuKind::Main));
     CHECK(m.items.size()==2);
     for(auto action:{MenuAction::ClearHistory,MenuAction::OpenEditor,MenuAction::OpenSettings,
-                     MenuAction::CheckUpdates,MenuAction::DownloadUpdates,MenuAction::ExportDiagnostics,MenuAction::Quit})
+                     MenuAction::CheckUpdates,MenuAction::DownloadUpdates,MenuAction::Quit})
       CHECK(leaves(m,action).empty());
     auto history_menu=take(build_menu(db,MenuKind::History));
     auto a = leaves(history_menu, MenuAction::ClearHistory);

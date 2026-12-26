@@ -47,6 +47,21 @@ int main(int argc,char**argv){try{
   SetWindowTextW(filter,L"");check(ListView_GetItemCount(list)==1000);
   SetWindowPos(root,nullptr,0,0,880,580,SWP_NOMOVE|SWP_NOZORDER);ui.process_events(0);GetClientRect(list,&client);check(GetScrollPos(list,SB_HORZ)==0);
   check(ListView_GetColumnWidth(list,0)<=client.right);
+  auto bounds=[&](int id){
+   RECT rect{};check(GetWindowRect(GetDlgItem(root,id),&rect));return rect;
+  };
+  check(bounds(7101).right<bounds(7110).left);
+  check(bounds(7110).right<bounds(7195).left);
+  check(bounds(7197).right<bounds(7107).left);
+  check(bounds(7107).right<bounds(7106).left);
+  check(bounds(7106).right<bounds(7105).left);
+  auto preview=GetDlgItem(root,7195);
+  std::wstring longText;
+  for(int i=0;i<100;++i)longText+=L"Line of text\r\n";
+  SetWindowTextW(preview,longText.c_str());
+  check(GetWindowLongPtrW(preview,GWL_STYLE)&WS_VSCROLL);
+  SetWindowTextW(preview,L"Short");
+  check(!(GetWindowLongPtrW(preview,GWL_STYLE)&WS_VSCROLL));
   std::cout<<"PASS compact header, two-line native rows, copy, filter, paint and minimum width\n";return 0;
  }
  std::vector<double> filtering,selection,scroll;

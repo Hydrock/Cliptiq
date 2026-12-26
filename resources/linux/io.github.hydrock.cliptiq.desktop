@@ -1,6 +1,7 @@
 [Desktop Entry]
 Type=Application
 Name=Cliptiq
+Icon=io.github.hydrock.cliptiq
 Comment=Clipboard history and snippets
 Comment[ru]=История буфера обмена и сниппеты
 Exec=cliptiq --show-main

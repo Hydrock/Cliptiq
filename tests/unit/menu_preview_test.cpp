@@ -3,6 +3,12 @@
 #include <fstream>
 using namespace cliptiq;
 int main(int argc,char** argv) {
+  if(argc==4 && std::string(argv[1])=="--app-rgba"){
+    auto icon=tray_icon(std::stoul(argv[2]));
+    std::ofstream out(argv[3],std::ios::binary);
+    out.write(reinterpret_cast<const char*>(icon.rgba.data()),icon.rgba.size());
+    return out ? 0 : 1;
+  }
   if(argc==3&&std::string(argv[1])=="--tray-rgba"){
     auto icon=paperclip_icon(64,false);std::ofstream out(argv[2],std::ios::binary);
     out.write(reinterpret_cast<const char*>(icon.rgba.data()),icon.rgba.size());
@@ -55,8 +61,11 @@ int main(int argc,char** argv) {
     for(size_t i=0;i<icon.rgba.size();i+=4){
       if(icon.rgba[i+3]==0)++transparent;
       if(icon.rgba[i+3]>240&&icon.rgba[i]<70)++dark;
-      if(icon.rgba[i+3]>240&&icon.rgba[i]>220)++light;
+      if(icon.rgba[i+3]>=64&&icon.rgba[i]>200)++light;
+      if (black.rgba[i+3] > icon.rgba[i+3] ||
+          (black.rgba[i+3]==255 && icon.rgba[i]!=black.rgba[i])) same_shape=false;
     }
+    test("launcher_matches_paperclip",same_shape);
     test("tray_icon_size",icon.width==size&&icon.height==size&&icon.rgba.size()==size_t(size)*size*4);
     test("tray_icon_contrast_on_both_themes",dark>=10&&light>=15&&transparent>size);
   }

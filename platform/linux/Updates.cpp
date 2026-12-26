@@ -1,6 +1,5 @@
 #include "../Updates.hpp"
-#include <gtk/gtk.h>
-#include <fstream>
+#include <gio/gio.h>
 #include <chrono>
 #include <condition_variable>
 #include <thread>
@@ -18,7 +17,7 @@ Result<std::string> native_update_feed(){
   g_object_unref(client);
   if(!connection){if(error)g_error_free(error);return Error{ErrorCode::Io,"Release check offline, TLS unavailable or timed out"};}
   auto started=std::chrono::steady_clock::now();
-  const char request[]="GET /Hydrock/Cliptiq/releases.atom HTTP/1.0\r\nHost: github.com\r\nUser-Agent: Cliptiq/0.1.5\r\nAccept: application/atom+xml\r\nConnection: close\r\n\r\n";
+  const char request[]="GET /Hydrock/Cliptiq/releases.atom HTTP/1.0\r\nHost: github.com\r\nUser-Agent: Cliptiq/0.1.7\r\nAccept: application/atom+xml\r\nConnection: close\r\n\r\n";
   bool good=g_output_stream_write_all(g_io_stream_get_output_stream(G_IO_STREAM(connection)),request,sizeof(request)-1,nullptr,deadline.cancel,&error);
   std::string response;char block[4096];
   while(good){
@@ -49,18 +48,5 @@ Result<void> NativeUpdates::open_download(){
     if(error)g_error_free(error);return Error{ErrorCode::Io,"Cannot open project releases"};
   }
   return {};
-}
-Result<void> NativeUpdates::export_diagnostics(){
-  auto dialog=gtk_file_chooser_dialog_new("Export Local Diagnostics",nullptr,GTK_FILE_CHOOSER_ACTION_SAVE,"Cancel",GTK_RESPONSE_CANCEL,"Save",GTK_RESPONSE_ACCEPT,nullptr);
-  gtk_file_chooser_set_current_name(GTK_FILE_CHOOSER(dialog),"Cliptiq-diagnostics.txt");
-  gtk_file_chooser_set_do_overwrite_confirmation(GTK_FILE_CHOOSER(dialog),TRUE);
-  bool failed=false;
-  if(gtk_dialog_run(GTK_DIALOG(dialog))==GTK_RESPONSE_ACCEPT){
-    auto path=gtk_file_chooser_get_filename(GTK_FILE_CHOOSER(dialog));
-    if(!path)failed=true;
-    else {std::ofstream f(path,std::ios::binary);f<<local_diagnostics();f.flush();failed=!f;g_free(path);}
-  }
-  gtk_widget_destroy(dialog);
-  if(failed)return Error{ErrorCode::Io,"Cannot export local diagnostics"};return {};
 }
 }

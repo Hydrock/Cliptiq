@@ -12,7 +12,6 @@ enum class MenuAction {
   OpenSettings,
   Quit,
   CheckUpdates,
-  ExportDiagnostics,
   DownloadUpdates
 };
 enum class TrayStyle { Standard, Reversed, Hidden };

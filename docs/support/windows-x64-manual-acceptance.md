@@ -137,9 +137,9 @@ Start-Process -FilePath '.\Cliptiq.exe' -ArgumentList @(
 - [ ] W14.3 Когда prerequisites готовы: Quit Cliptiq/Clipy, независимый backup; создайте новую destination-папку; SHA256 original neutral до/после; `cliptiq-import import INPUT.neutral NEW-DIRECTORY\history.sqlite3`, затем запустить Cliptiq с этой БД. Сравнить counts/order/IDs/times/Unicode/native bytes, settings по умолчанию не активировать. Повтор идентичного импорта — no-op; конфликт/ошибка — без частичного append. `--apply-settings` только осознанно, после сверки privacy/exclusions между ОС.
 - [ ] W14.4 Imported history replay через реальные приложения, delete/clear/pruning удаляют связанную live provenance без resurrection; source hashes не меняются. Исторические Realm/NSKeyedArchive и исходный Clipy SQLite/preferences проверяются на macOS и остаются OPEN.
 
-## 15. T15 — updates / local diagnostics
+## 15. T15 — обновления и приватность
 
-- [ ] W15.1 Automatic checks default OFF, нет diagnostics upload. Export Local Diagnostics: cancel не создаёт файл; save/confirmed overwrite работает. Искусственный secret в history/snippet/path не должен оказаться в whitelist report; export сам ничего не отправляет.
+- [ ] W15.1 В настройках и меню нет отправки или экспорта диагностики. Проверка обновлений не открывает диалог сохранения отчёта.
 - [ ] W15.2 Check updates вручную online/offline: понятный status/ошибка, UI responsive. GitHub version hint не является подписью пакета; portable приложение не самообновляется и не скачивает скрытый helper. Opt-in schedule сохраняется после restart; верните OFF после теста.
 - [ ] W15.3 **BLOCKED:** positive signed Cliptiq installer/MSIX update, publisher verification, rollback/cancel/relaunch/data continuity, macOS notarization/Sparkle и Linux signed repository. Нет production identity/feed/installer; unsigned ZIP не заменяет эти проверки. Не принимать fake bool/metadata за proof of trust.
 
