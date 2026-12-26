@@ -5,6 +5,10 @@
 #ifdef _WIN32
 #include <fstream>
 #include <windows.h>
+namespace cliptiq {
+Result<std::string> latest_windows_tag(const std::string&,const std::string&);
+Result<std::string> latest_windows_release(const std::string&);
+}
 #endif
 #if defined(__APPLE__) || defined(_WIN32)
 namespace cliptiq { Result<std::string> github_release_tag(const std::string&); }
@@ -38,7 +42,19 @@ int main(int argc,char**argv){
     sig[0]^=1;
     return verify(name,bytes,sig)?17:0;
   }
+  if(argc==3 && std::string(argv[1])=="--check-latest"){
+    auto result=cliptiq::latest_windows_release(argv[2]);
+    std::cout<<(result ? result.value() : result.error().message)<<'\n';
+    return result ? 0 : 1;
+  }
   if(argc==1){
+    const std::string url="https://github.com/Hydrock/Cliptiq/releases/tag/windows-v0.1.8";
+    auto fallback=cliptiq::latest_windows_tag(url,"0.1.7");
+    if(!fallback || fallback.value()!="windows-v0.1.8")return 19;
+    if(cliptiq::latest_windows_tag(url,"0.1.8").error().code!=cliptiq::ErrorCode::NotFound)return 20;
+    if(cliptiq::latest_windows_tag(url+"-rc1","0.1.7") ||
+       cliptiq::latest_windows_tag(url+"/other","0.1.7") ||
+       cliptiq::latest_windows_tag("https://example.org/releases/tag/v1.0.0","0.1.7"))return 21;
     auto release=[](std::string v,bool pre=false){
       std::string file="Cliptiq-"+v+"-Windows-x64.exe";
       return R"({"draft":false,"prerelease":)"+std::string(pre?"true":"false")+
@@ -97,7 +113,7 @@ int main(int argc,char**argv){
   // Test bundles intentionally have no release identity/feed: neither shell,
   // browser, network or installer may run automatically.
   if(!u.automatic_available() || u.manages_schedule())return 1;
-  for(auto seconds:{86400,604800,2592000})u.preferences(false,seconds);
+  for(auto seconds:{3600,86400,604800,2592000})u.preferences(false,seconds);
 
   if(u.status().empty())return 3;
   std::cout<<"unconfigured native route fails closed without side effects\n";

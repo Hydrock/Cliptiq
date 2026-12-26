@@ -46,9 +46,9 @@ Result<UpdateOutcome> apply_update(UpdateProvider&p,const UpdateInfo&i,const std
   auto a=p.authenticate(i);if(!a)return a.error();
   return p.install(i);
 }
-bool update_due(bool automatic,std::int64_t interval,std::int64_t last,std::int64_t now){
-  if(!automatic||now<=0||last<0||now<last||(interval!=86400&&interval!=604800&&interval!=2592000))return false;
-  return last==0||now-last>=interval;
+bool update_due(bool automatic,std::int64_t interval,std::int64_t last,std::int64_t now,bool startup){
+  if(!automatic||now<=0||last<0||(interval!=3600&&interval!=86400&&interval!=604800&&interval!=2592000))return false;
+  return startup || last==0 || (now>=last && now-last>=interval);
 }
 bool newer_release_tag(std::string_view tag, std::string_view current) {
   if (!tag.empty() && tag.front() == 'v') tag.remove_prefix(1);

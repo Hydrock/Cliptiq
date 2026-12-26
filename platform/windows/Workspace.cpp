@@ -124,7 +124,7 @@ void Workspace::layout(unsigned dpi){
  place(GetDlgItem(owner_,7190),px(16),panel_.top,px(160),px(56));
  place(history_,px(8),top+px(8),px(184),px(36));
  place(snippets_,px(8),top+px(46),px(184),px(36));
- place(settings_,px(8),footer_-px(84),px(184),px(36));
+ place(settings_,px(8),top+px(84),px(184),px(36));
  place(quit_,px(8),footer_-px(46),px(184),px(36));
  place(update_,px(12),footer_+px(12),px(176),px(34));
  place(heading_,left,panel_.top+1,right-left-px(156),px(56)-1);

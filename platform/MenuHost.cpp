@@ -340,6 +340,7 @@ int host(int argc, char **argv) {
 #endif
 #ifdef CLIPTIQ_WITH_UPDATES
     if(!smoke)ok(updates.initialize());
+    bool startup_check=true;
     auto update_polled=std::chrono::steady_clock::now()-std::chrono::minutes(1);
 #endif
     auto loaded_bindings = settings_modifiers(preferences);
@@ -1232,9 +1233,10 @@ int host(int argc, char **argv) {
         auto last_check=last_update_attempt(store);
         auto provider_check=updates.last_check();
         if(last_check&&provider_check>last_check.value()){ok(save_update_attempt(store,provider_check));last_check=provider_check;refresh=true;}
-        if(last_check&&!updates.manages_schedule()&&updates.automatic_available()&&update_due(preferences.values.at("updates_auto")=="1",std::stoll(preferences.values.at("updates_interval")),last_check.value(),stamp)){
+        if(last_check&&!updates.manages_schedule()&&updates.automatic_available()&&update_due(preferences.values.at("updates_auto")=="1",std::stoll(preferences.values.at("updates_interval")),last_check.value(),stamp,startup_check)){
           ok(save_update_attempt(store,stamp));auto result=updates.check_now(true);if(!result)std::cerr<<result.error().message<<'\n';
         }
+        startup_check=false;
       }
 #endif
 #ifdef CLIPTIQ_WITH_MEDIA

@@ -46,8 +46,15 @@ int main() {try {
   CHECK(update_due(true,86400,0,1)); CHECK(!update_due(false,86400,0,999999));
   CHECK(!update_due(true,86400,100,200));CHECK(update_due(true,86400,100,86500));
   CHECK(!update_due(true,123,0,999999));CHECK(!update_due(true,86400,99999,1));
-  for(auto seconds:{86400,604800,2592000})CHECK(update_due(true,seconds,1,seconds+1));
+  CHECK(update_due(true,86400,100,101,true));
+  CHECK(!update_due(false,3600,100,101,true));
+  CHECK(!update_due(true,3600,100,3699));
+  CHECK(update_due(true,3600,100,3700));
+  for(auto seconds:{3600,86400,604800,2592000})CHECK(update_due(true,seconds,1,seconds+1));
   auto store=open_store(":memory:");CHECK(store);auto s=default_settings(CapturePlatform::X11);
+  CHECK(s.values.at("updates_interval")=="86400");
+  CHECK(edit_settings(s,{{"updates_interval","3600"}}));
+  CHECK(!edit_settings(s,{{"updates_interval","7200"}}));
   CHECK(edit_settings(s,{{"updates_auto","1"},{"updates_interval","86400"}}));CHECK(!edit_settings(s,{{"updates_interval","12"}}));
   CHECK(save_update_attempt(store.value(),123));CHECK(last_update_attempt(store.value()).value()==123);
   auto loaded=load_settings(store.value());CHECK(loaded);CHECK(save_settings(store.value(),loaded.value()));CHECK(last_update_attempt(store.value()).value()==123);

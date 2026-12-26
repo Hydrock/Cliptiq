@@ -196,6 +196,10 @@ Workspace::Workspace(NSWindow *window,const NativeMenuOptions &o,std::function<v
  }
  auto settings=button(loc(@"Settings"),3,@"slider.horizontal.3");
  auto quit=button(loc(@"Quit Cliptiq"),8,@"power");
+ auto versionLabel=label(wsString("v" CLIPTIQ_VERSION),12);
+ versionLabel.identifier=@"workspace-version";
+ versionLabel.textColor=secondary();
+ [root addSubview:versionLabel];
  c->heading=label(@"",18);
  c->heading.font=[NSFont systemFontOfSize:18 weight:NSFontWeightSemibold];
  c->summary=label(@"",12);
@@ -264,11 +268,12 @@ Workspace::Workspace(NSWindow *window,const NativeMenuOptions &o,std::function<v
    rule.frame=NSMakeRect(200,h-56,w-200,1);
    mark.frame=NSMakeRect(24,h-40,24,24);
    brand.frame=NSMakeRect(56,h-40,130,24);
-   ui->history.frame=NSMakeRect(24,h-108,164,44);
-   ui->snippets.frame=NSMakeRect(24,h-156,164,44);
-   settings.frame=NSMakeRect(24,h-204,164,44);
-   quit.frame=NSMakeRect(24,16,164,44);
-   navHighlight.frame=NSMakeRect(12,ui->page==MenuKind::History?h-108:h-156,176,44);
+   ui->history.frame=NSMakeRect(24,h-100,164,36);
+   ui->snippets.frame=NSMakeRect(24,h-138,164,36);
+   settings.frame=NSMakeRect(24,h-176,164,36);
+   quit.frame=NSMakeRect(24,52,164,36);
+   versionLabel.frame=NSMakeRect(24,14,164,22);
+   navHighlight.frame=NSMakeRect(12,ui->page==MenuKind::History?h-100:h-138,176,36);
    ui->heading.frame=NSMakeRect(x,h-41,available-180,26);
    ui->summary.frame=NSMakeRect(w-196,h-37,180,18);
    ui->search.frame=NSMakeRect(x,h-104,left,32);

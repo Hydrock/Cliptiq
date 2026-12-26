@@ -59,6 +59,13 @@ kbd{padding:1px 7px;font:11px/18px var(--font);background:linear-gradient(white,
 table{border-collapse:collapse;width:100%;margin-top:16px;font-size:14px}td,th{text-align:left;padding:10px 8px;border-bottom:1px solid var(--line)}th{font-weight:500;color:var(--secondary)}td:nth-child(2){white-space:nowrap;font-family:Consolas,monospace}
 pre{white-space:pre-wrap;background:var(--group);padding:16px;border-radius:8px}summary{cursor:pointer;margin-top:20px}
 #sample .content{min-height:230px}#sample .grid{margin-top:0;gap:16px;align-items:start}#sample .group{margin-bottom:0}@media(min-width:741px){#sample #snippets .grid{grid-template-columns:35fr 65fr}#sample #history .grid{grid-template-columns:53fr 47fr}}#sample .group .row{flex-wrap:wrap}#sample .bar{justify-content:space-between}
+#sample .side,#settings-example .side{height:36px}#sample a.side{text-decoration:none}#sample .quit{margin-top:auto}
+#sample .version{font-size:12px;color:var(--secondary);padding:12px 8px;border-top:1px solid var(--line)}
+#settings-example{padding-top:10px;scroll-margin-top:14px}
+#settings-example .panel{display:flex;flex-direction:column}
+#settings-example footer{margin-top:auto;border-top:1px solid var(--line);border-bottom:0}
+#settings-example select{font:inherit;padding:5px 8px;background:white;border:1px solid var(--frame);border-radius:6px}
+#settings-example .row{flex-wrap:wrap}
 [hidden]{display:none!important}
 @media(max-width:740px){body{padding:22px 12px}header{flex-wrap:wrap}.grid,.layout{grid-template-columns:1fr}aside{flex-direction:row;flex-wrap:wrap;padding:0 6px 8px}.window{padding:0 5px 5px}.search,aside small{display:none}.row{padding:8px;gap:7px}.bar{gap:8px}.tabs button{padding:3px 6px}.content{padding:10px 8px}.row .end{flex-shrink:0}td,th{padding:7px 3px}table{font-size:12px}}
 @media print{body{padding:0}section,figure,article,tr{break-inside:avoid}*{print-color-adjust:exact}nav{display:none}}
@@ -75,7 +82,9 @@ pre{white-space:pre-wrap;background:var(--group);padding:16px;border-radius:8px}
 <div class="layout"><aside><strong style="padding:8px">Cliptiq</strong>
 <button class="side" data-view="history" aria-pressed="true"><i data-i="search"></i>История</button>
 <button class="side" data-view="snippets" aria-pressed="false"><i data-i="frame"></i>Сниппеты</button>
-<button class="side" data-view="preferences" aria-pressed="false"><i data-i="sliders"></i>Настройки</button></aside>
+<a class="side" href="#settings-example"><i data-i="sliders"></i>Настройки</a>
+<div class="side quit"><i data-i="quit"></i>Выйти из Cliptiq</div>
+<span class="version">v0.1.8</span></aside>
 <div class="panel" style="min-height:290px">
 <div id="history"><div class="bar"><strong>История буфера</strong><small class="end">2 записи</small></div>
 <div class="content grid"><div><div class="row"><i data-i="search"></i>Поиск <kbd class="end" id="find-key">⌘F</kbd></div>
@@ -85,13 +94,42 @@ pre{white-space:pre-wrap;background:var(--group);padding:16px;border-radius:8px}
 <div id="snippets" hidden><div class="bar"><strong>Сниппеты</strong><kbd id="undo-key" class="end">⌘Z</kbd></div>
 <div class="content grid"><div class="group"><div class="row"><b>Работа</b></div><div class="row" style="background:var(--selected)">Ответ клиенту</div><div class="row">Подпись</div></div>
 <div><div class="row">Показывать в меню<button class="switch end" role="switch" aria-label="Показывать в меню" aria-checked="true"></button></div><p>Здравствуйте!<br><br>Спасибо за обращение. Я проверю детали и отвечу до конца дня.</p></div></div></div>
-<div id="preferences" hidden><div class="bar"><strong>Обновления</strong></div><div class="content"><div class="group">
-<div class="row detail"><div>Проверять обновления автоматически<small>Проверка по расписанию</small></div><button class="switch end" role="switch" aria-label="Автоматическая проверка" aria-checked="true"></button></div>
-<div class="row">Периодичность<span class="end">Раз в неделю ﹀</span></div></div>
+</div></div></figure>
+<figure id="settings-example" class="window" aria-label="Окно настроек Cliptiq">
+<div class="layout"><aside aria-label="Разделы настроек"><strong style="padding:8px">Настройки</strong>
+<button class="side" data-page="general-demo" aria-pressed="false">Общие</button>
+<button class="side" data-page="menu-demo" aria-pressed="false">Меню</button>
+<button class="side" data-page="formats-demo" aria-pressed="false">Форматы</button>
+<button class="side" data-page="excluded-demo" aria-pressed="false">Исключения</button>
+<button class="side" data-page="keys-demo" aria-pressed="false">Клавиши</button>
+<button class="side" data-page="preferences" aria-pressed="true">Обновления</button>
+<button class="side" data-page="more-demo" aria-pressed="false">Ещё</button>
+<button class="side" data-page="about-demo" aria-pressed="false">О программе</button>
+<button class="side" data-page="sounds-demo" aria-pressed="false">Звуки</button>
+<button class="side" data-page="network-demo" aria-pressed="false">Сеть</button>
+<button class="side" data-page="security-demo" aria-pressed="false">Безопасность</button></aside>
+<div class="panel"><div id="general-demo" hidden><div class="bar"><strong>Общие</strong></div><div class="content"><div class="group"><div class="row">Лимит истории<span class="end">30 записей</span></div></div></div></div>
+<div id="menu-demo" hidden><div class="bar"><strong>Меню</strong></div><div class="content"><div class="group"><div class="row">Сортировка<span class="end">По времени копирования</span></div></div></div></div>
+<div id="formats-demo" hidden><div class="bar"><strong>Форматы</strong></div><div class="content"><div class="group"><div class="row">Изображения<span class="end">Включено</span></div></div></div></div>
+<div id="excluded-demo" hidden><div class="bar"><strong>Исключения</strong></div><div class="content"><div class="group"><div class="row">Исключённые приложения<span class="end">Нет</span></div></div></div></div>
+<div id="keys-demo" hidden><div class="bar"><strong>Клавиши</strong></div><div class="content"><div class="group"><div class="row">История буфера<span class="end">Ctrl + Shift + V</span></div></div></div></div>
+<div id="more-demo" hidden><div class="bar"><strong>Ещё</strong></div><div class="content"><div class="group"><div class="row">Вставка без оформления<span class="end">Shift</span></div></div></div></div>
+<div id="about-demo" hidden><div class="bar"><strong>О программе</strong></div><div class="content"><div class="group"><div class="row">Cliptiq<span class="end">v0.1.8</span></div></div></div></div>
+<div id="sounds-demo" hidden><div class="bar"><strong>Звуки</strong></div><div class="content"><div class="group"><div class="row">Громкость<span class="end">50 %</span></div></div></div></div>
+<div id="network-demo" hidden><div class="bar"><strong>Сеть</strong></div><div class="content"><div class="group"><div class="row">Синхронизация по локальной сети<span class="end">Отключена</span></div></div></div></div>
+<div id="security-demo" hidden><div class="bar"><strong>Безопасность</strong></div><div class="content"><div class="group"><div class="row">Шифрование сниппетов<span class="end">Отключено</span></div></div></div></div>
+<div id="preferences"><div class="bar"><strong>Обновления</strong></div><div class="content"><div class="group">
+<div class="row detail"><div>Проверять обновления автоматически<small>При каждом запуске и затем по расписанию</small></div><button class="switch end" role="switch" aria-label="Автоматическая проверка" aria-checked="true"></button></div>
+<div class="row">Периодичность<select class="end" aria-label="Периодичность"><option>Каждый час</option><option selected>Раз в сутки</option><option>Раз в неделю</option><option>Раз в 30 дней</option></select></div></div>
 <span class="btn" style="display:inline-block;margin-top:12px">Проверить обновления</span></div></div>
+<footer class="bar"><span class="btn end">Применить</span></footer>
 </div></div></figure>
 <p style="margin-top:16px">Переключайте экраны в боковом меню. Демонстрация автономна и использует вымышленные данные. Сетевые запросы и доступ к буферу обмена ей не нужны.</p></section>
 <section id="screens"><h2>Как собрать экраны Cliptiq</h2>
+<h3>Единая навигация для macOS, Windows и Linux</h3>
+<p>В главном окне закрепите сверху «История», «Сниппеты» и «Настройки» в этом порядке. Высота каждого пункта 36, промежуток 2. При изменении высоты окна растёт только свободное место между «Настройками» и «Выйти из Cliptiq».</p>
+<p>Внизу под выходом показывайте установленную версию в формате vX.Y.Z вторичным цветом. В Windows при доступном обновлении её место занимает синяя кнопка «Обновить до X.Y.Z». Положение выхода остаётся прежним.</p>
+<p>В отдельном окне настроек все доступные разделы идут одним списком слева. Справа показывайте заголовок выбранного раздела и его параметры. Верхнюю полосу вкладок не используйте. В низком окне прокручивайте список и содержимое независимо.</p>
 <div class="grid">
 <article><h3>История</h3><p>Оставьте 200 единиц для навигации, 56 для шапки и 16 по краям рабочей области. Разделите список и предпросмотр в пропорции 53 к 47 с промежутком 16. Строка высотой 60 содержит заголовок и источник. Сохраняйте выделение при фильтрации.</p></article>
 <article><h3>Сниппеты</h3><p>Отведите дереву около 35% ширины, от 204 до 320 единиц. Высота строки дерева 32, шапки редактора 44. Показывайте название слева и переключатель справа. В узком окне переносите отмену и повтор вместе. Состояние сохранения и копирование остаются под текстом.</p></article>
@@ -177,12 +215,12 @@ pre{white-space:pre-wrap;background:var(--group);padding:16px;border-radius:8px}
 <section><p>Основа исходного примера — светлая тема Hex 3.9.1 для Windows. Изучены General, Output, Annotate и Labs. Геометрия оценена по изображению окна. HEX-коды, гарнитура и начертания подобраны визуально. Русские примеры, компактная компоновка на узком экране и рекомендации по доступности добавлены для повторного использования.</p></section>
 <script>
 const $=s=>document.querySelector(s),all=s=>[...document.querySelectorAll(s)];
-const icons={search:'M16 16l5 5M18 10a8 8 0 1 1-16 0 8 8 0 1 1 16 0',sliders:'M2 5h5m4 0h11M2 12h12m4 0h4M2 19h7m4 0h9M7 3h4v4H7zM14 10h4v4h-4zM9 17h4v4H9z',key:'M2 4h20v16H2zM5 8h1m3 0h1m3 0h1m3 0h1M5 12h1m3 0h1m3 0h1m3 0h1M8 16h8',frame:'M3 8V4h5m8 0h5v4m0 8v4h-5m-8 0H3v-4m3-4h12',labs:'M9 3h6m-5 0v7L4 20h16l-6-10V3M8 14h8',mic:'M9 5a3 3 0 0 1 6 0v7a3 3 0 0 1-6 0zM5 11a7 7 0 0 0 14 0m-7 7v4',arrows:'M4 7h16M8 3L4 7l4 4m12 6H4m12-4 4 4-4 4',lang:'M2 5h12M8 2v3m3 0Q10 13 3 16M5 8l6 6m0 7 5-11 5 11m-8-4h6'};
+const icons={quit:'M12 2v10M7 5a9 9 0 1 0 10 0',search:'M16 16l5 5M18 10a8 8 0 1 1-16 0 8 8 0 1 1 16 0',sliders:'M2 5h5m4 0h11M2 12h12m4 0h4M2 19h7m4 0h9M7 3h4v4H7zM14 10h4v4h-4zM9 17h4v4H9z',key:'M2 4h20v16H2zM5 8h1m3 0h1m3 0h1m3 0h1M5 12h1m3 0h1m3 0h1m3 0h1M8 16h8',frame:'M3 8V4h5m8 0h5v4m0 8v4h-5m-8 0H3v-4m3-4h12',labs:'M9 3h6m-5 0v7L4 20h16l-6-10V3M8 14h8',mic:'M9 5a3 3 0 0 1 6 0v7a3 3 0 0 1-6 0zM5 11a7 7 0 0 0 14 0m-7 7v4',arrows:'M4 7h16M8 3L4 7l4 4m12 6H4m12-4 4 4-4 4',lang:'M2 5h12M8 2v3m3 0Q10 13 3 16M5 8l6 6m0 7 5-11 5 11m-8-4h6'};
 all('[data-i]').forEach(i=>i.outerHTML='<svg aria-hidden="true" viewBox="0 0 24 24"><path d="'+icons[i.dataset.i]+'"/></svg>');
 const names=['Окно','Панель','Группа','Разделитель','Рамка','Выбор','Текст','Пояснение','Иконка','Акцент','Готовность'];
 $('#css').textContent=$('#tokens').textContent.trim();
 $('#palette').innerHTML=$('#css').textContent.match(/#[0-9a-f]{6}/gi).map((v,i)=>'<div><div class="swatch" style="background:'+v+'"></div>'+names[i]+'<code>'+v.toUpperCase()+'</code></div>').join('');
-all('.side,.tabs button').forEach(b=>b.onclick=()=>{
+all('button.side,.tabs button').forEach(b=>b.onclick=()=>{
 Array.from(b.parentElement.querySelectorAll('button')).forEach(a=>a.setAttribute('aria-pressed',a===b));
 if(b.dataset.system){
  const platform=b.dataset.system;

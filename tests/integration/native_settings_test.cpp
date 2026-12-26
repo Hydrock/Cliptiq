@@ -192,7 +192,12 @@ int run() {
     auto field = (NSTextField *)find(window.contentView, @"history_count");
     CHECK(field);
     field.stringValue = @"5";
-    [(NSTabView *)tabs selectTabViewItemAtIndex:4];
+    auto sidebar=(NSTableView *)find(window.contentView,@"settings-sidebar");
+    CHECK(sidebar && sidebar.numberOfRows==9 && sidebar.selectedRow==0);
+    CHECK(((NSTabView *)tabs).tabViewType==NSNoTabsNoBorder);
+    CHECK(NSMaxX(sidebar.enclosingScrollView.frame)<=NSMinX(tabs.frame));
+    [sidebar selectRowIndexes:[NSIndexSet indexSetWithIndex:4] byExtendingSelection:NO];
+    CHECK([(NSTabView *)tabs indexOfTabViewItem:((NSTabView *)tabs).selectedTabViewItem]==4);
     auto shortcut = (NSTextField *)find(window.contentView, @"hotkey:main");
     CHECK(shortcut);
     [window makeFirstResponder:shortcut];

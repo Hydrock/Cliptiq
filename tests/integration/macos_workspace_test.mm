@@ -75,6 +75,8 @@ int main(int argc, char **argv) { @autoreleasepool { try {
  }
  if(ui.status().tray_available){CHECK(!window.visible);CHECK(!find(window.contentView,@"workspace-list"));CHECK(previews==0);}
  CHECK(ui.show_workspace());CHECK(window.visible);
+ auto versionLabel=(NSTextField *)find(window.contentView,@"workspace-version");
+ CHECK([versionLabel.stringValue isEqualToString:[NSString stringWithUTF8String:"v" CLIPTIQ_VERSION]]);
  auto list=(NSTableView *)find(window.contentView,@"workspace-list");CHECK(list);CHECK(list.numberOfRows==1);
  CHECK([button(window.contentView,1).title isEqualToString:russian?@"История":@"History"]);
  CHECK(!button(window.contentView,4)); // Snippets editing lives in the main page.
@@ -89,6 +91,13 @@ int main(int argc, char **argv) { @autoreleasepool { try {
  for(auto size:{NSMakeSize(880,580),NSMakeSize(1040,680)}){
    [window setContentSize:size];
    [window.contentView layoutSubtreeIfNeeded];
+   auto historyFrame=button(window.contentView,1).frame;
+   auto snippetsFrame=button(window.contentView,2).frame;
+   auto settingsFrame=button(window.contentView,3).frame;
+   auto quitFrame=button(window.contentView,8).frame;
+   CHECK(NSMinY(historyFrame)-NSMinY(snippetsFrame)==NSMinY(snippetsFrame)-NSMinY(settingsFrame));
+   CHECK(NSMinY(settingsFrame)>NSMaxY(quitFrame) && NSMinY(quitFrame)>NSMaxY(versionLabel.frame));
+   CHECK(NSMinY(historyFrame)-NSMinY(snippetsFrame)==38 && NSMinY(versionLabel.frame)==14);
    auto frame=list.enclosingScrollView.frame;
    CHECK(frame.origin.x==216 && frame.size.width==round((size.width-248)*0.53));
    CHECK(abs(list.tableColumns[0].width-list.enclosingScrollView.contentSize.width)<2);

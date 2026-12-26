@@ -53,10 +53,13 @@ using namespace cliptiq;
   [super keyDown:event];
 }
 @end
-@interface CliptiqSettingsActions : NSObject <NSWindowDelegate, NSTabViewDelegate> {
+@interface CliptiqSettingsActions : NSObject <NSWindowDelegate, NSTabViewDelegate, NSTableViewDataSource, NSTableViewDelegate> {
 @public
   std::function<void()> save;
   std::function<void(unsigned)> selectPage;
+  __weak NSTabView *pages;
+  __weak NSTableView *sidebar;
+  __weak NSTextField *heading;
   std::function<void()> closed;
   std::function<void()> advanced;
   std::function<void()> changePassword;
@@ -75,7 +78,34 @@ using namespace cliptiq;
 @implementation CliptiqSettingsActions
 - (void)windowWillClose:(NSNotification *)note { (void)note;if(closed)closed(); }
 - (void)tabView:(NSTabView *)view didSelectTabViewItem:(NSTabViewItem *)item {
-  auto index=[view indexOfTabViewItem:item];if(index>=0&&selectPage)selectPage(unsigned(index));
+  NSInteger index=[view indexOfTabViewItem:item];
+  if(index==NSNotFound || index<0)return;
+  heading.stringValue=item.label;
+  if(sidebar.selectedRow!=index){
+    [sidebar selectRowIndexes:[NSIndexSet indexSetWithIndex:index] byExtendingSelection:NO];
+    [sidebar scrollRowToVisible:index];
+  }
+  if(selectPage)selectPage(unsigned(index));
+}
+- (NSInteger)numberOfRowsInTableView:(NSTableView *)table {
+  return pages.numberOfTabViewItems;
+}
+- (NSView *)tableView:(NSTableView *)table viewForTableColumn:(NSTableColumn *)column row:(NSInteger)row {
+  NSString *title=[pages tabViewItemAtIndex:row].label;
+  auto cell=[[NSTableCellView alloc] initWithFrame:NSMakeRect(0,0,column.width,table.rowHeight)];
+  auto text=[NSTextField labelWithString:title];
+  text.frame=NSMakeRect(8,7,column.width-16,20);
+  text.autoresizingMask=NSViewWidthSizable;
+  text.lineBreakMode=NSLineBreakByTruncatingTail;
+  cell.textField=text;
+  cell.toolTip=title;
+  [cell addSubview:text];
+  return cell;
+}
+- (void)tableViewSelectionDidChange:(NSNotification *)note {
+  NSInteger row=sidebar.selectedRow;
+  if(row>=0 && row<pages.numberOfTabViewItems && pages.selectedTabViewItem!=[pages tabViewItemAtIndex:row])
+    [pages selectTabViewItemAtIndex:row];
 }
 - (void)advanced:(id)sender { (void)sender;if(advanced)advanced(); }
 - (void)changePassword:(id)sender { if (changePassword) changePassword(); }
@@ -114,7 +144,7 @@ Choices choices(const std::string &key) {
   if (key == "unknown_source") return {{"0", loc(@"Reject when exclusions exist")}, {"1", loc(@"Allow")}, {"2", loc(@"Reject")}};
   if (key.find("modifier") != std::string::npos) return {{"0", loc(@"None")}, {"1", @"Control"}, {"2", @"Shift"}, {"4", @"Option"}, {"8", @"Command"}};
   if (key == "cleanup_seconds") return {{"300", loc(@"5 minutes")}, {"1800", loc(@"30 minutes")}, {"3600", loc(@"1 hour")}, {"14400", loc(@"4 hours")}, {"28800", loc(@"8 hours")}, {"86400", loc(@"1 day")}, {"259200", loc(@"3 days")}, {"604800", loc(@"1 week")}};
-  if (key == "updates_interval") return {{"86400", loc(@"Every day")}, {"604800", loc(@"Every week")}, {"2592000", loc(@"Every 30 days")}};
+  if (key == "updates_interval") return {{"3600", loc(@"Every hour")}, {"86400", loc(@"Every day")}, {"604800", loc(@"Every week")}, {"2592000", loc(@"Every 30 days")}};
   if (key == "locale") return {{"auto", loc(@"System language")}, {"ru", @"\u0420\u0443\u0441\u0441\u043a\u0438\u0439"}, {"en", @"English"}};
   return {};
 }
@@ -208,14 +238,15 @@ NativeSettings::show(Settings settings, const Capabilities &caps,
   s->apply = std::move(callback);
   s->authorize = std::move(authorize);
   s->window = [[NSWindow alloc]
-      initWithContentRect:NSMakeRect(120, 120, 900, 700)
+      initWithContentRect:NSMakeRect(120, 120, 1000, 700)
                 styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable |
                           NSWindowStyleMaskResizable
                   backing:NSBackingStoreBuffered
                     defer:NO];
   s->window.releasedWhenClosed = NO;
   s->window.title = loc(@"Cliptiq Settings");
-  s->window.minSize = NSMakeSize(720, 480);
+  // The network panel contains 676 pt wide controls.
+  s->window.contentMinSize = NSMakeSize(s->advanced ? 960 : 760, 480);
   s->target = [CliptiqSettingsActions new];
   s->window.delegate = s->target;
   std::weak_ptr<State> weak = s;
@@ -239,7 +270,41 @@ NativeSettings::show(Settings settings, const Capabilities &caps,
       }
     }
   };
-  auto tabs = [[NSTabView alloc] initWithFrame:NSMakeRect(12, 80, 876, 608)];
+  constexpr CGFloat rail=200;
+  auto root=s->window.contentView;
+  auto title=[NSTextField labelWithString:loc(@"Settings")];
+  title.font=[NSFont systemFontOfSize:18 weight:NSFontWeightSemibold];
+  title.frame=NSMakeRect(16,650,rail-24,28);
+  title.autoresizingMask=NSViewMinYMargin;
+  [root addSubview:title];
+  auto navigation=[[NSScrollView alloc] initWithFrame:NSMakeRect(8,12,rail-16,622)];
+  navigation.autoresizingMask=NSViewHeightSizable;
+  navigation.hasVerticalScroller=YES;
+  navigation.autohidesScrollers=YES;
+  navigation.drawsBackground=NO;
+  auto sidebar=[[NSTableView alloc] initWithFrame:navigation.contentView.bounds];
+  sidebar.identifier=@"settings-sidebar";
+  sidebar.headerView=nil;
+  sidebar.rowHeight=36;
+  sidebar.intercellSpacing=NSMakeSize(0,2);
+  sidebar.allowsEmptySelection=NO;
+  sidebar.selectionHighlightStyle=NSTableViewSelectionHighlightStyleSourceList;
+  sidebar.backgroundColor=NSColor.clearColor;
+  sidebar.autoresizingMask=NSViewWidthSizable;
+  [sidebar setAccessibilityLabel:loc(@"Settings")];
+  auto column=[[NSTableColumn alloc] initWithIdentifier:@"section"];
+  column.width=NSWidth(navigation.contentView.bounds);
+  column.resizingMask=NSTableColumnAutoresizingMask;
+  [sidebar addTableColumn:column];
+  navigation.documentView=sidebar;
+  [root addSubview:navigation];
+  auto heading=[NSTextField labelWithString:@""];
+  heading.font=title.font;
+  heading.frame=NSMakeRect(rail+16,650,760,28);
+  heading.autoresizingMask=NSViewWidthSizable|NSViewMinYMargin;
+  [root addSubview:heading];
+  auto tabs = [[NSTabView alloc] initWithFrame:NSMakeRect(rail,80,788,554)];
+  tabs.tabViewType=NSNoTabsNoBorder;
   s->tabs=tabs;
   tabs.identifier = @"settings-tabs";
   tabs.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
@@ -391,18 +456,26 @@ NativeSettings::show(Settings settings, const Capabilities &caps,
   if(page==9&&s->advanced) s->advanced((__bridge void*)stacks[9]);
   };
   s->target->selectPage=[weak](unsigned page){if(auto s=weak.lock())if(s->load_page)s->load_page(page);};
-  tabs.delegate=s->target;s->load_page(0);
+  s->target->pages=tabs;
+  s->target->sidebar=sidebar;
+  s->target->heading=heading;
+  sidebar.dataSource=s->target;
+  sidebar.delegate=s->target;
+  [sidebar reloadData];
+  [tabs selectTabViewItemAtIndex:0];
+  tabs.delegate=s->target;
+  [s->target tabView:tabs didSelectTabViewItem:tabs.selectedTabViewItem];
   auto apply = [NSButton buttonWithTitle:loc(@"Apply")
                                   target:s->target
                                   action:@selector(apply:)];
   apply.identifier = @"apply";
   [apply sizeToFit];
-  apply.frame = NSMakeRect(884 - apply.frame.size.width, 20, apply.frame.size.width, 32);
+  apply.frame = NSMakeRect(984 - apply.frame.size.width, 20, apply.frame.size.width, 32);
   apply.autoresizingMask = NSViewMinXMargin;
   [s->window.contentView addSubview:apply];
   s->message =
       [NSTextField wrappingLabelWithString:loc(@"Shortcut fields record chords. Backspace clears optional bindings; conflicts retain old settings.")];
-  s->message.frame = NSMakeRect(16, 12, apply.frame.origin.x - 28, 52);
+  s->message.frame = NSMakeRect(rail+16, 12, apply.frame.origin.x - rail - 28, 52);
   s->message.autoresizingMask = NSViewWidthSizable;
   [s->window.contentView addSubview:s->message];
   [s->window makeKeyAndOrderFront:nil];

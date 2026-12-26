@@ -26,7 +26,7 @@ public:
 };
 Result<UpdateInfo> check_update(UpdateProvider&,UpdateChannel,const std::string& current,const UpdateTarget&);
 Result<UpdateOutcome> apply_update(UpdateProvider&,const UpdateInfo&,const std::string& current,const UpdateTarget&);
-bool update_due(bool automatic,std::int64_t interval,std::int64_t last,std::int64_t now);
+bool update_due(bool automatic,std::int64_t interval,std::int64_t last,std::int64_t now,bool startup=false);
 Result<std::int64_t> last_update_attempt(Store&);
 Result<void> save_update_attempt(Store&,std::int64_t now);
 bool newer_release_tag(std::string_view tag, std::string_view current);

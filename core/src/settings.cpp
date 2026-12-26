@@ -71,10 +71,10 @@ const std::vector<Spec> &specs() {
       {SettingsGroup::Updates, "updates_auto",
 #if defined(__APPLE__) || defined(_WIN32)
        "Check for updates automatically", "1", 0, 1, ""},
-      {SettingsGroup::Updates, "updates_interval", "Update interval seconds", "86400", 86400, 2592000},
+      {SettingsGroup::Updates, "updates_interval", "Update check frequency", "86400", 3600, 2592000},
 #else
        "Check for updates automatically", "0", 0, 1, ""},
-      {SettingsGroup::Updates, "updates_interval", "Update interval seconds", "604800", 86400, 2592000},
+      {SettingsGroup::Updates, "updates_interval", "Update check frequency", "86400", 3600, 2592000},
 #endif
       {SettingsGroup::Beta, "plain_modifier",
        "Plain modifier: 0 off / 1 Ctrl / 2 Shift / 4 Alt / 8 Super", "1", 0, 8},
@@ -172,7 +172,7 @@ std::string setting_description(const std::string &key) {
     {"remote_macos", "Skip copies received from another Apple device through Universal Clipboard."},
     {"excluded", "Do not save copies from these apps. Enter one application identifier per line."},
     {"unknown_source", "Choose whether to save a copy when Cliptiq cannot identify the app it came from."},
-    {"updates_auto", "Check for new releases on a schedule. Confirm before downloading and installing an update."},
+    {"updates_auto", "Check at startup and then on a schedule. Installation requires confirmation."},
     {"updates_interval", "How often to check for a new version when automatic checks are enabled."},
     {"plain_modifier", "Hold this key when selecting a quick-menu item to paste plain text without formatting."},
     {"delete_modifier", "Hold this key when selecting a history item to delete it instead of pasting it."},
@@ -276,7 +276,7 @@ Result<void> validate_settings(const Settings &s) {
         return Error{ErrorCode::Unsupported, spec.future};
     }
     auto interval = n(s, "updates_interval");
-    if(interval!=86400 && interval!=604800 && interval!=2592000) detail::invalid("Unsupported update interval");
+    if(interval!=3600 && interval!=86400 && interval!=604800 && interval!=2592000) detail::invalid("Unsupported update interval");
     auto seconds = n(s, "cleanup_seconds");
     const auto &language = s.values.at("locale");
     if (language.empty() || language.size() > 64 ||

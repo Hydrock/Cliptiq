@@ -70,6 +70,8 @@ LRESULT CALLBACK paint_choice(HWND w, UINT msg, WPARAM wp, LPARAM lp,
 }
 using Choices = std::vector<std::pair<std::string, std::wstring>>;
 Choices choices(const std::string &key) {
+  if (key == "updates_interval") return {{"3600", lw(L"Every hour")}, {"86400", lw(L"Every day")},
+                                         {"604800", lw(L"Every week")}, {"2592000", lw(L"Every 30 days")}};
   if (active_locale() != "ru") {
     if (key == "sort") return {{"0",L"Copy time"},{"1",L"Last used"}};
     if (key == "unknown_source") return {{"0",L"Reject if exclusions exist"},{"1",L"Allow"},{"2",L"Reject"}};
@@ -78,14 +80,12 @@ Choices choices(const std::string &key) {
     if (key == "cleanup_seconds")
       return {{"300",L"5 minutes"},{"1800",L"30 minutes"},{"3600",L"1 hour"},{"14400",L"4 hours"},
               {"28800",L"8 hours"},{"86400",L"1 day"},{"259200",L"3 days"},{"604800",L"1 week"}};
-    if (key == "updates_interval") return {{"86400",L"Daily"},{"604800",L"Weekly"},{"2592000",L"Every 30 days"}};
     if (key == "locale") return {{"auto",L"System default"},{"ru",L"Русский"},{"en",L"English"}};
   }
   if (key == "sort") return {{"0", L"\u041f\u043e \u0432\u0440\u0435\u043c\u0435\u043d\u0438 \u043a\u043e\u043f\u0438\u0440\u043e\u0432\u0430\u043d\u0438\u044f"}, {"1", L"\u041f\u043e \u0438\u0441\u043f\u043e\u043b\u044c\u0437\u043e\u0432\u0430\u043d\u0438\u044e"}};
   if (key == "unknown_source") return {{"0", L"\u041e\u0442\u043a\u043b\u043e\u043d\u044f\u0442\u044c \u043f\u0440\u0438 \u0438\u0441\u043a\u043b\u044e\u0447\u0435\u043d\u0438\u044f\u0445"}, {"1", L"\u0420\u0430\u0437\u0440\u0435\u0448\u0430\u0442\u044c"}, {"2", L"\u041e\u0442\u043a\u043b\u043e\u043d\u044f\u0442\u044c"}};
   if (key.find("modifier") != std::string::npos) return {{"0", L"\u041d\u0435 \u0438\u0441\u043f\u043e\u043b\u044c\u0437\u043e\u0432\u0430\u0442\u044c"}, {"1", L"Ctrl"}, {"2", L"Shift"}, {"4", L"Alt"}, {"8", L"Win"}};
   if (key == "cleanup_seconds") return {{"300", L"5 \u043c\u0438\u043d\u0443\u0442"}, {"1800", L"30 \u043c\u0438\u043d\u0443\u0442"}, {"3600", L"1 \u0447\u0430\u0441"}, {"14400", L"4 \u0447\u0430\u0441\u0430"}, {"28800", L"8 \u0447\u0430\u0441\u043e\u0432"}, {"86400", L"1 \u0434\u0435\u043d\u044c"}, {"259200", L"3 \u0434\u043d\u044f"}, {"604800", L"1 \u043d\u0435\u0434\u0435\u043b\u044f"}};
-  if (key == "updates_interval") return {{"86400", L"\u041a\u0430\u0436\u0434\u044b\u0439 \u0434\u0435\u043d\u044c"}, {"604800", L"\u041a\u0430\u0436\u0434\u0443\u044e \u043d\u0435\u0434\u0435\u043b\u044e"}, {"2592000", L"\u041a\u0430\u0436\u0434\u044b\u0435 30 \u0434\u043d\u0435\u0439"}};
   if (key == "locale") return {{"auto", L"\u041a\u0430\u043a \u0432 \u0441\u0438\u0441\u0442\u0435\u043c\u0435"}, {"ru", L"\u0420\u0443\u0441\u0441\u043a\u0438\u0439"}, {"en", L"English"}};
   return {};
 }

@@ -30,6 +30,12 @@ int main(){try{
  ui.set_update_tag("windows-v4000.1.7");
  check(bool(ui.show_workspace(MenuKind::Snippets)),"open snippets");
  auto root=reinterpret_cast<HWND>(ui.native_handles().window);auto panel=reinterpret_cast<HWND>(editor.native_handle());
+ auto bounds=[&](int id){RECT rect{};check(GetWindowRect(GetDlgItem(root,id),&rect),"sidebar item");return rect;};
+ auto history=bounds(7101), snippets=bounds(7102), settings=bounds(7103), quit=bounds(windows::WorkspaceQuit);
+ check(history.bottom<=snippets.top && snippets.bottom<=settings.top &&
+       std::abs((settings.top-snippets.top)-(snippets.top-history.top))<=1,
+       "settings must follow snippets with the same spacing");
+ check(quit.top>settings.bottom && quit.bottom<=bounds(7111).top,"quit must sit above the footer");
  auto update=GetDlgItem(root,7111);
  check(update&&IsWindowVisible(update),"cached update shown on opening snippets");
  auto caption=[&]{wchar_t label[128]{};GetWindowTextW(update,label,128);return std::wstring(label);};

@@ -32,12 +32,16 @@ void remember(const wchar_t* key, const std::string& tag) {
   RegSetKeyValueW(HKEY_CURRENT_USER, cache, key, REG_SZ, value.c_str(), DWORD((value.size()+1)*sizeof(wchar_t)));
 }
 
-Result<std::string> get(const wchar_t* host, const std::wstring& path, size_t limit, bool asset=false){
+enum class Request { Feed, Latest, AssetSize, Download };
+Result<std::string> get(const wchar_t* host, const std::wstring& path, size_t limit,
+                        Request kind, DWORD* response_status=nullptr){
+  const bool asset=kind==Request::Download || kind==Request::AssetSize;
+  const bool head=kind==Request::Latest || kind==Request::AssetSize;
   auto session=WinHttpOpen(L"Cliptiq/" CLIPTIQ_VERSION,WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,nullptr,nullptr,0);
   if(!session)return Error{ErrorCode::Io,"Release check offline"};
   WinHttpSetTimeouts(session,5000,5000,5000,5000);
   auto connection=WinHttpConnect(session,host,443,0);
-  auto request=connection?WinHttpOpenRequest(connection,L"GET",path.c_str(),nullptr,WINHTTP_NO_REFERER,WINHTTP_DEFAULT_ACCEPT_TYPES,WINHTTP_FLAG_SECURE):nullptr;
+  auto request=connection?WinHttpOpenRequest(connection,head?L"HEAD":L"GET",path.c_str(),nullptr,WINHTTP_NO_REFERER,WINHTTP_DEFAULT_ACCEPT_TYPES,WINHTTP_FLAG_SECURE):nullptr;
   DWORD redirect=asset ? WINHTTP_OPTION_REDIRECT_POLICY_DISALLOW_HTTPS_TO_HTTP : WINHTTP_OPTION_REDIRECT_POLICY_NEVER;
   DWORD disabled=WINHTTP_DISABLE_COOKIES | WINHTTP_DISABLE_AUTHENTICATION;
   if(request && !WinHttpSetOption(request, WINHTTP_OPTION_DISABLE_FEATURE, &disabled, sizeof(disabled))){
@@ -45,9 +49,26 @@ Result<std::string> get(const wchar_t* host, const std::wstring& path, size_t li
   }
   bool good=request&&WinHttpSetOption(request,WINHTTP_OPTION_REDIRECT_POLICY,&redirect,sizeof(redirect))&&WinHttpSendRequest(request,WINHTTP_NO_ADDITIONAL_HEADERS,0,WINHTTP_NO_REQUEST_DATA,0,0,0)&&WinHttpReceiveResponse(request,nullptr);
   DWORD status=0,bytes=sizeof(status);
-  good=good&&WinHttpQueryHeaders(request,WINHTTP_QUERY_STATUS_CODE|WINHTTP_QUERY_FLAG_NUMBER,nullptr,&status,&bytes,nullptr)&&status==200;
+  good=good&&WinHttpQueryHeaders(request,WINHTTP_QUERY_STATUS_CODE|WINHTTP_QUERY_FLAG_NUMBER,nullptr,&status,&bytes,nullptr);
+  if(response_status) *response_status=status;
+  good=good && (kind==Request::Latest ? status==302 : status==200);
   std::string body;char block[4096];auto started=std::chrono::steady_clock::now();
-  while(good){DWORD n=0;if(std::chrono::steady_clock::now()-started>std::chrono::seconds(15)){good=false;break;}
+  if(good && kind==Request::Latest){
+    wchar_t location[256]{};
+    bytes=sizeof(location);
+    good=WinHttpQueryHeaders(request,WINHTTP_QUERY_LOCATION,nullptr,location,&bytes,nullptr);
+    if(good) for(wchar_t c:std::wstring(location)){
+      if(c>127){good=false;break;}
+      body.push_back(static_cast<char>(c));
+    }
+  }else if(good && kind==Request::AssetSize){
+    DWORD length=0;
+    bytes=sizeof(length);
+    good=WinHttpQueryHeaders(request,WINHTTP_QUERY_CONTENT_LENGTH|WINHTTP_QUERY_FLAG_NUMBER,
+                             nullptr,&length,&bytes,nullptr) && length>0 && length<=limit;
+    if(good) body=std::to_string(length);
+  }
+  while(good && !head){DWORD n=0;if(std::chrono::steady_clock::now()-started>std::chrono::seconds(15)){good=false;break;}
     if(!WinHttpReadData(request,block,sizeof(block),&n)){good=false;break;}if(!n)break;
     if(body.size()+n>limit){good=false;break;}body.append(block,n);
   }
@@ -102,8 +123,38 @@ Result<std::string> github_release_tag(const std::string& json) {
   return best;
 }
 
+Result<std::string> latest_windows_tag(const std::string& location,const std::string& current){
+  const std::string prefix="https://github.com/Hydrock/Cliptiq/releases/tag/";
+  if(location.rfind(prefix,0)!=0)
+    return Error{ErrorCode::Corrupt,"Unexpected release location"};
+  auto tag=location.substr(prefix.size());
+  auto version=version_tag(tag);
+  if(!newer_release_tag(version,"0.0.0"))
+    return Error{ErrorCode::Corrupt,"Invalid stable release tag"};
+  if(!newer_release_tag(version,current))
+    return Error{ErrorCode::NotFound,"No newer stable release"};
+  return tag;
+}
+
+// The unauthenticated API quota can be shared by many users. Only inspect
+// headers here. Downloads and signature verification stay in install_update().
+Result<std::string> latest_windows_release(const std::string& current){
+  auto location=get(L"github.com",L"/Hydrock/Cliptiq/releases/latest",0,Request::Latest);
+  if(!location)return location.error();
+  auto tag=latest_windows_tag(location.value(),current);
+  if(!tag)return tag.error();
+  auto path=L"/Hydrock/Cliptiq/releases/download/"+wide(tag.value())+L"/"+wide(asset_name(tag.value()));
+  auto sig=get(L"github.com",path+L".sig",64,Request::AssetSize);
+  if(!sig || sig.value()!="64")return Error{ErrorCode::Io,"Cannot confirm release signature size"};
+  auto exe=get(L"github.com",path,windows_update::max_size,Request::AssetSize);
+  if(!exe)return exe.error();
+  return tag;
+}
+
 Result<std::string> native_update_feed(){
-  auto feed=get(L"api.github.com",L"/repos/Hydrock/Cliptiq/releases?per_page=10",131072);
+  DWORD status=0;
+  auto feed=get(L"api.github.com",L"/repos/Hydrock/Cliptiq/releases?per_page=10",131072,Request::Feed,&status);
+  if(status==403 || status==429)return latest_windows_release(CLIPTIQ_VERSION);
   if(!feed)return feed.error();
   return github_release_tag(feed.value());
 }
@@ -153,9 +204,9 @@ void NativeUpdates::install_update(){
   auto path=L"/Hydrock/Cliptiq/releases/download/"+wide(available_tag_)+L"/"+wide(name);
   try {
     download_=std::async(std::launch::async,[name,path]()->Result<windows_update::Pending>{
-      auto sig=get(L"github.com",path+L".sig",64,true);
+      auto sig=get(L"github.com",path+L".sig",64,Request::Download);
       if(!sig || sig.value().size()!=64)return Error{ErrorCode::Io,"Missing signature"};
-      auto bytes=get(L"github.com",path,windows_update::max_size,true);
+      auto bytes=get(L"github.com",path,windows_update::max_size,Request::Download);
       if(!bytes || !windows_update::verify(name,bytes.value(),sig.value()))
         return Error{ErrorCode::Corrupt,"Unverified download"};
       return windows_update::Pending{name,std::move(bytes.value()),std::move(sig.value())};
