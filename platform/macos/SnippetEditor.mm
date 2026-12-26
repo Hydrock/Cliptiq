@@ -1,9 +1,20 @@
+#include "DesktopStyle.hpp"
 #include "../LocaleNative.hpp"
 #include "cliptiq/editor.hpp"
 #import <AppKit/AppKit.h>
 #include <algorithm>
 #include <thread>
 using namespace cliptiq;
+@interface CliptiqEditorPane : NSView
+@property(copy) void (^arrange)(NSSize);
+@end
+@implementation CliptiqEditorPane
+- (void)layout {
+  [super layout];
+  if (self.arrange) self.arrange(self.bounds.size);
+}
+@end
+
 @interface CliptiqSnippetNode : NSObject
 @property(nonatomic, copy) NSString *itemID, *title;
 @property(nonatomic) BOOL folder, enabled;
@@ -12,7 +23,7 @@ using namespace cliptiq;
 @implementation CliptiqSnippetNode
 @end
 @interface CliptiqSnippetBridge
-    : NSObject <NSOutlineViewDataSource, NSOutlineViewDelegate,
+    : NSObject <NSOutlineViewDataSource, NSOutlineViewDelegate, NSSplitViewDelegate,
                 NSTextFieldDelegate, NSTextViewDelegate, NSWindowDelegate> {
 @public
   NSArray<CliptiqSnippetNode *> *roots;
@@ -88,6 +99,17 @@ using namespace cliptiq;
 }
 @end
 @implementation CliptiqSnippetBridge
+- (CGFloat)splitView:(NSSplitView *)split constrainMinCoordinate:(CGFloat)proposed
+         ofSubviewAt:(NSInteger)index { return 204; }
+- (CGFloat)splitView:(NSSplitView *)split constrainMaxCoordinate:(CGFloat)proposed
+         ofSubviewAt:(NSInteger)index { return 320; }
+- (void)splitView:(NSSplitView *)split resizeSubviewsWithOldSize:(NSSize)old {
+  auto size = split.bounds.size;
+  CGFloat w = std::clamp(round(size.width * 0.35), 204., 320.);
+  split.subviews[0].frame = NSMakeRect(0, 0, w, size.height);
+  CGFloat x = w + split.dividerThickness;
+  split.subviews[1].frame = NSMakeRect(x, 0, size.width - x, size.height);
+}
 - (void)copySnippet:(id)sender { (void)sender;if(action)action(515); }
 - (NSInteger)outlineView:(NSOutlineView *)view numberOfChildrenOfItem:(id)item {
   (void)view;
@@ -107,9 +129,14 @@ using namespace cliptiq;
   (void)view;
   (void)column;
   auto node = (CliptiqSnippetNode *)item;
-  auto cell = [[NSTableCellView alloc] initWithFrame:NSMakeRect(0, 0, column.width, 24)];
+  auto cell = [[NSTableCellView alloc] initWithFrame:NSMakeRect(0, 0, column.width, 32)];
   auto text = [NSTextField labelWithString:node.title];
-  text.frame = cell.bounds;
+  auto icon = [NSImageView imageViewWithImage:desktop::symbol(node.folder ? @"folder" : @"doc.text")];
+  icon.frame = NSMakeRect(0, 6, 20, 20);
+  [cell addSubview:icon];
+  cell.imageView = icon;
+  text.frame = NSMakeRect(26, 7, column.width - 30, 18);
+  text.toolTip = node.title;
   text.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
   text.delegate = self;
   text.selectable = YES;
@@ -285,7 +312,9 @@ struct NativeSnippetEditor::State : std::enable_shared_from_this<State> {
   NSOutlineView *tree = nil;
   NSTextField *message = nil;
   CliptiqSnippetText *body = nil;
-  NSButton *enabled = nil, *undo = nil, *redo = nil, *addSnippet = nil;
+  NSTextField *heading = nil;
+  NSSwitch *enabled = nil;
+  NSButton *undo = nil, *redo = nil, *addSnippet = nil;
   CliptiqSnippetBridge *bridge = nil;
   std::shared_ptr<SnippetEditorSession> model;
   std::string window_locale, rendered_structure;
@@ -372,6 +401,8 @@ struct NativeSnippetEditor::State : std::enable_shared_from_this<State> {
     updating = true;
     auto selected = model->selected();
     bool folder = selected && selected->kind == SnippetItemKind::Folder;
+    heading.stringValue = selected ? node(*selected).title ?: @"" : loc(@"Snippets");
+    heading.toolTip = heading.stringValue;
     enabled.enabled = bool(selected);
     enabled.state =
         model->enabled() ? NSControlStateValueOn : NSControlStateValueOff;
@@ -399,6 +430,8 @@ struct NativeSnippetEditor::State : std::enable_shared_from_this<State> {
     if (selected && !bridge->renaming) {
       auto item = node(*selected);
       item.title = str(model->title().empty() ? std::string(lc("Untitled")) : model->title());
+      heading.stringValue = item.title;
+      heading.toolTip = item.title;
       item.enabled = model->enabled();
       updating = true;
       [tree reloadItem:item];
@@ -584,40 +617,35 @@ Result<void> NativeSnippetEditor::show_embedded(std::shared_ptr<SnippetEditorSes
   s->window.minSize = NSMakeSize(700, 400);}
   s->bridge = [CliptiqSnippetBridge new];s->bridge->copy_enabled=bool(parent);
   if(!parent)s->window.delegate = s->bridge;
-  auto root=parent?[[NSView alloc] initWithFrame:NSMakeRect(0,0,900,650)]:s->window.contentView;
-  s->panel=root;root.autoresizingMask=NSViewWidthSizable|NSViewHeightSizable;
-  if(parent)[container addSubview:root];
-  auto tools = [[NSStackView alloc] initWithFrame:NSMakeRect(12, 600, 876, 36)];
-  tools.orientation = NSUserInterfaceLayoutOrientationHorizontal;
-  tools.spacing = 6;
-  tools.autoresizingMask = NSViewWidthSizable | NSViewMinYMargin;
-  auto toolbarScroll = [[NSScrollView alloc] initWithFrame:tools.frame];
-  toolbarScroll.autoresizingMask = tools.autoresizingMask;
-  toolbarScroll.hasHorizontalScroller = YES;
-  toolbarScroll.autohidesScrollers = YES;
-  toolbarScroll.drawsBackground = NO;
-  tools.autoresizingMask = NSViewNotSizable;
-  toolbarScroll.documentView = tools;
-  [root addSubview:toolbarScroll];
-  auto button = [&](NSString *label, NSString *name, SEL action) {
+  auto root = [[CliptiqEditorPane alloc] initWithFrame:parent ? container.bounds : s->window.contentView.bounds];
+  s->panel = root;
+  root.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
+  if (parent) [container addSubview:root];
+  else s->window.contentView = root;
+  auto tools = [NSStackView new];
+  auto edits = [NSStackView new];
+  for (NSStackView *bar in @[tools, edits]) {
+    bar.orientation = NSUserInterfaceLayoutOrientationHorizontal;
+    bar.spacing = 4;
+    [root addSubview:bar];
+  }
+  auto button = [&](NSStackView *bar, NSString *label, NSString *name, NSString *icon, SEL action) {
     auto b = [NSButton buttonWithTitle:label target:s->bridge action:action];
     b.identifier = name;
-    [tools addArrangedSubview:b];
+    b.image = desktop::symbol(icon);
+    b.imagePosition = NSImageLeading;
+    [bar addArrangedSubview:b];
     return b;
   };
-  button(loc(@"Add Folder"), @"editor-add-folder", @selector(addFolder:));
-  s->addSnippet = button(loc(@"Add Snippet"), @"editor-add-snippet",
-                         @selector(addSnippet:));
-  button(loc(@"Delete…"), @"editor-delete", @selector(remove:));
-  s->undo = button(loc(@"Undo"), @"editor-undo", @selector(undo:));
-  s->redo = button(loc(@"Redo"), @"editor-redo", @selector(redo:));
-  button(loc(@"Rename"), @"editor-rename", @selector(rename:));
-  [tools layoutSubtreeIfNeeded];
-  tools.frame = NSMakeRect(0, 0, tools.fittingSize.width, 36);
-  auto split = [[NSSplitView alloc] initWithFrame:NSMakeRect(12, 64, 876, 528)];
+  button(tools, loc(@"Add Folder"), @"editor-add-folder", @"folder.badge.plus", @selector(addFolder:));
+  s->addSnippet = button(tools, loc(@"Add Snippet"), @"editor-add-snippet", @"doc.badge.plus", @selector(addSnippet:));
+  button(tools, loc(@"Rename"), @"editor-rename", @"pencil", @selector(rename:));
+  button(tools, loc(@"Delete…"), @"editor-delete", @"trash", @selector(remove:));
+  s->undo = button(edits, loc(@"Undo"), @"editor-undo", @"arrow.uturn.backward", @selector(undo:));
+  s->redo = button(edits, loc(@"Redo"), @"editor-redo", @"arrow.uturn.forward", @selector(redo:));
+  auto split = [[NSSplitView alloc] initWithFrame:NSMakeRect(0, 0, 876, 528)];
   split.vertical = YES;
   split.dividerStyle = NSSplitViewDividerStyleThin;
-  split.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
   [root addSubview:split];
   auto left = [[NSScrollView alloc] initWithFrame:NSMakeRect(0, 0, 280, 528)];
   left.hasVerticalScroller = YES;
@@ -631,25 +659,42 @@ Result<void> NativeSnippetEditor::show_embedded(std::shared_ptr<SnippetEditorSes
   column.width = 260;
   [s->tree addTableColumn:column];
   s->tree.outlineTableColumn = column;
-  s->tree.headerView = nil;
+  desktop::styleTable(s->tree, 32);
   s->tree.delegate = s->bridge;
   s->tree.dataSource = s->bridge;
   left.documentView = s->tree;
   [split addSubview:left];
-  auto right = [[NSView alloc] initWithFrame:NSMakeRect(281, 0, 595, 528)];
+  auto right = [[CliptiqEditorPane alloc] initWithFrame:NSMakeRect(281, 0, 595, 528)];
   [split addSubview:right];
-  [split setPosition:280 ofDividerAtIndex:0];
-  s->enabled = [NSButton checkboxWithTitle:loc(@"Enabled in menu")
-                                    target:s->bridge
-                                    action:@selector(enable:)];
-  s->enabled.identifier = @"editor-enabled";
-  s->enabled.frame = NSMakeRect(12, 454, 571, 24);
-  s->enabled.autoresizingMask = NSViewWidthSizable | NSViewMinYMargin;
-
-  auto scroll =
-      [[NSScrollView alloc] initWithFrame:NSMakeRect(12, 12, 571, 438)];
+  split.delegate = s->bridge;
+  root.arrange = ^(NSSize size) {
+    auto mainSize = tools.fittingSize, editSize = edits.fittingSize;
+    bool wrap = mainSize.width + editSize.width + 16 > size.width;
+    CGFloat y = size.height - 34;
+    tools.frame = NSMakeRect(0, y, mainSize.width, 34);
+    if (wrap) y -= 36;
+    edits.frame = NSMakeRect(size.width - editSize.width, y, editSize.width, 34);
+    split.frame = NSMakeRect(0, 0, size.width, y - 12);
+  };
+  root.arrange(root.bounds.size);
+  auto heading = [NSTextField labelWithString:@""];
+  s->heading = heading;
+  heading.identifier = @"editor-heading";
+  heading.font = [NSFont systemFontOfSize:15 weight:NSFontWeightSemibold];
+  heading.lineBreakMode = NSLineBreakByTruncatingTail;
+  auto caption = [NSTextField labelWithString:loc(@"Enabled in menu")];
+  caption.font = [NSFont systemFontOfSize:12];
+  caption.textColor = desktop::secondary();
+  auto toggle = [NSSwitch new];
+  s->enabled = toggle;
+  toggle.target = s->bridge;
+  toggle.action = @selector(enable:);
+  toggle.identifier = @"editor-enabled";
+  toggle.accessibilityLabel = caption.stringValue;
+  auto frame = desktop::box(desktop::group(),8);
+  auto scroll = [[NSScrollView alloc] initWithFrame:NSMakeRect(12, 12, 571, 438)];
   scroll.hasVerticalScroller = YES;
-  scroll.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
+  scroll.backgroundColor = desktop::group();
   s->body = [[CliptiqSnippetText alloc] initWithFrame:scroll.bounds];
   s->body.identifier = @"editor-content";
   s->body.bridge = s->bridge;
@@ -667,37 +712,37 @@ Result<void> NativeSnippetEditor::show_embedded(std::shared_ptr<SnippetEditorSes
   s->body.textContainer.widthTracksTextView = YES;
   s->body.accessibilityLabel = loc(@"Snippet text");
   scroll.documentView = s->body;
-  auto inspector = [NSStackView new];
-  inspector.orientation = NSUserInterfaceLayoutOrientationVertical;
-  inspector.alignment = NSLayoutAttributeLeading;
-  inspector.spacing = 10;
-  inspector.translatesAutoresizingMaskIntoConstraints = NO;
-  [right addSubview:inspector];
-  for (NSView *view in @[s->enabled, scroll]) {
-    view.translatesAutoresizingMaskIntoConstraints = NO;
-    [inspector addArrangedSubview:view];
-    [view.widthAnchor constraintEqualToAnchor:inspector.widthAnchor].active = YES;
+  s->body.textContainerInset = NSMakeSize(8,10);
+  s->body.backgroundColor = desktop::group();
+  auto message = [NSTextField wrappingLabelWithString:loc(@"Changes save locally. Undo history resets when you change the selected item.")];
+  s->message = message;
+  message.identifier = @"editor-status";
+  message.font = [NSFont systemFontOfSize:12];
+  message.textColor = desktop::secondary();
+  for (NSView *v in @[heading, caption, toggle, frame, scroll, message]) [right addSubview:v];
+  NSButton *copy = nil;
+  if (parent) {
+    copy = [NSButton buttonWithTitle:loc(@"Copy") target:s->bridge action:@selector(copySnippet:)];
+    copy.identifier = @"editor-copy";
+    copy.image = desktop::symbol(@"doc.on.doc");
+    copy.imagePosition = NSImageLeading;
+    [right addSubview:copy];
   }
-  [NSLayoutConstraint activateConstraints:@[
-    [inspector.leadingAnchor constraintEqualToAnchor:right.leadingAnchor constant:12],
-    [inspector.trailingAnchor constraintEqualToAnchor:right.trailingAnchor constant:-12],
-    [inspector.topAnchor constraintEqualToAnchor:right.topAnchor constant:12],
-    [inspector.bottomAnchor constraintEqualToAnchor:right.bottomAnchor constant:-12],
-    [scroll.heightAnchor constraintGreaterThanOrEqualToConstant:80]
-  ]];
-  s->copyButton=nil;
-  if(parent){
-    s->copyButton=[NSButton buttonWithTitle:loc(@"Copy") target:s->bridge action:@selector(copySnippet:)];
-    s->copyButton.identifier=@"editor-copy";s->copyButton.translatesAutoresizingMaskIntoConstraints=NO;
-    [inspector addArrangedSubview:s->copyButton];
-    [s->copyButton.widthAnchor constraintEqualToAnchor:inspector.widthAnchor].active=YES;
-  }
-  s->message = [NSTextField
-      wrappingLabelWithString:loc(@"Changes save locally. Undo history resets when you change the selected item.")];
-  s->message.identifier = @"editor-status";
-  s->message.frame = NSMakeRect(12, 12, 876, 44);
-  s->message.autoresizingMask = NSViewWidthSizable;
-  [root addSubview:s->message];
+  s->copyButton = copy;
+  right.arrange = ^(NSSize size) {
+    CGFloat w = size.width, h = size.height;
+    CGFloat labelWidth = ceil(caption.intrinsicContentSize.width);
+    auto toggleSize = toggle.fittingSize;
+    CGFloat labelX = w - toggleSize.width - 12 - labelWidth;
+    toggle.frame = NSMakeRect(w - toggleSize.width - 4, h - 22 - toggleSize.height / 2,
+                              toggleSize.width, toggleSize.height);
+    caption.frame = NSMakeRect(labelX, h - 31, labelWidth, 18);
+    heading.frame = NSMakeRect(16, h - 33, labelX - 28, 22);
+    frame.frame = NSMakeRect(16, 56, w - 16, h - 100);
+    scroll.frame = NSInsetRect(frame.frame, 5, 5);
+    message.frame = NSMakeRect(16, 2, w - (copy ? 156 : 16), 48);
+    copy.frame = NSMakeRect(w - 132, 10, 132, 34);
+  };
   std::weak_ptr<State> weak = s;
   s->bridge->can_close = [weak] {
     auto s = weak.lock();

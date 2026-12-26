@@ -1,3 +1,4 @@
+#include "DesktopStyle.hpp"
 #include "cliptiq/settings.hpp"
 #include "../LocaleNative.hpp"
 #import <AppKit/AppKit.h>
@@ -260,8 +261,9 @@ NativeSettings::show(Settings settings, const Capabilities &caps,
     auto stack = [NSStackView new];
     stack.orientation = NSUserInterfaceLayoutOrientationVertical;
     stack.alignment = NSLayoutAttributeLeading;
-    stack.spacing = 10;
-    stack.edgeInsets = NSEdgeInsetsMake(12, 12, 12, 12);
+    scroll.backgroundColor = desktop::panel();
+    stack.spacing = 16;
+    stack.edgeInsets = NSEdgeInsetsMake(16, 16, 16, 16);
     stack.translatesAutoresizingMaskIntoConstraints = NO;
     scroll.documentView = stack;
     [NSLayoutConstraint activateConstraints:@[
@@ -340,17 +342,31 @@ NativeSettings::show(Settings settings, const Capabilities &caps,
     [control.widthAnchor constraintEqualToAnchor:row.widthAnchor multiplier:0.48].active = YES;
     if (multiline)
       [control.heightAnchor constraintEqualToConstant:85].active = YES;
-    [stacks[unsigned(f.group)] addArrangedSubview:row];
-    [row.widthAnchor constraintEqualToAnchor:stacks[unsigned(f.group)].widthAnchor constant:-24].active = YES;
-    auto help = [NSTextField wrappingLabelWithString:str(f.description)];
-    help.font = [NSFont systemFontOfSize:[NSFont smallSystemFontSize]];
-    help.textColor = NSColor.secondaryLabelColor;
-    [stacks[unsigned(f.group)] addArrangedSubview:help];
-    [help.widthAnchor constraintEqualToAnchor:row.widthAnchor].active = YES;
-    if (!f.reason.empty()) {
-      auto reason = [NSTextField wrappingLabelWithString:str(f.reason)];
-      [stacks[unsigned(f.group)] addArrangedSubview:reason];
-      [reason.widthAnchor constraintEqualToAnchor:row.widthAnchor].active = YES;
+    auto group = desktop::box(desktop::group(), 8);
+    auto fields = [NSStackView new];
+    fields.orientation = NSUserInterfaceLayoutOrientationVertical;
+    fields.alignment = NSLayoutAttributeLeading;
+    fields.spacing = 4;
+    fields.edgeInsets = NSEdgeInsetsMake(12,16,12,16);
+    fields.translatesAutoresizingMaskIntoConstraints = NO;
+    [group.contentView addSubview:fields];
+    [stacks[page] addArrangedSubview:group];
+    [fields addArrangedSubview:row];
+    [NSLayoutConstraint activateConstraints:@[
+      [group.widthAnchor constraintEqualToAnchor:stacks[page].widthAnchor constant:-32],
+      [fields.leadingAnchor constraintEqualToAnchor:group.leadingAnchor],
+      [fields.trailingAnchor constraintEqualToAnchor:group.trailingAnchor],
+      [fields.topAnchor constraintEqualToAnchor:group.topAnchor],
+      [fields.bottomAnchor constraintEqualToAnchor:group.bottomAnchor],
+      [row.widthAnchor constraintEqualToAnchor:fields.widthAnchor constant:-32]
+    ]];
+    for (const auto &description : {f.description, f.reason}) {
+      if (description.empty()) continue;
+      auto help = [NSTextField wrappingLabelWithString:str(description)];
+      help.font = [NSFont systemFontOfSize:12];
+      help.textColor = desktop::secondary();
+      [fields addArrangedSubview:help];
+      [help.widthAnchor constraintEqualToAnchor:row.widthAnchor].active = YES;
     }
     s->controls.push_back({f.key, control, boolean, multiline});
   }

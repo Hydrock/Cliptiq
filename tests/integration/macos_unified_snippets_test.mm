@@ -43,6 +43,21 @@ int main(int argc,char** argv){@autoreleasepool{try{
  NativeMenu ui(options,[](MenuCommand){});CHECK(ui.initialize());CHECK(ui.show_workspace(MenuKind::Snippets));
  auto window=(__bridge NSWindow*)(void*)ui.native_handles().window;
  auto outline=find(window.contentView,@"editor-tree");auto body=(NSTextView*)find(window.contentView,@"editor-content");CHECK(outline&&body.editable);CHECK([body.string isEqualToString:@"Before"]);CHECK(body.window==window);CHECK((__bridge NSWindow*)(void*)editor.native_handle()==window);
+ CHECK(((NSOutlineView*)outline).rowHeight==32);
+ CHECK([((NSTextField*)find(window.contentView,@"editor-heading")).stringValue isEqualToString:@"Snippet"]);
+ CHECK([find(window.contentView,@"editor-enabled") isKindOfClass:NSSwitch.class]);
+ for(auto size:{NSMakeSize(880,580),NSMakeSize(1040,680)}){
+   [window setContentSize:size];
+   [window.contentView layoutSubtreeIfNeeded];
+   auto treeWidth=outline.enclosingScrollView.frame.size.width;
+   CHECK(treeWidth==round((size.width-232)*0.35));
+   auto toggle=find(window.contentView,@"editor-enabled");
+   CHECK(NSMaxX(toggle.frame)<=toggle.superview.bounds.size.width);
+   CHECK(toggle.frame.size.width>=toggle.fittingSize.width);
+   auto undo=find(window.contentView,@"editor-undo"),redo=find(window.contentView,@"editor-redo");
+   CHECK(undo.frame.origin.y==redo.frame.origin.y);
+   CHECK(NSMaxX(redo.superview.frame)<=size.width-232);
+ }
  body.string=@"After";[body.delegate textDidChange:[NSNotification notificationWithName:NSTextDidChangeNotification object:body]];
  [(NSButton*)find(window.contentView,@"editor-copy") performClick:nil];
  for(int n=0;n<200&&!copies;++n){CHECK(ui.process_events(1));CHECK(editor.process_events());std::this_thread::sleep_for(std::chrono::milliseconds(5));}CHECK(copies==1);

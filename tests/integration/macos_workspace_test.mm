@@ -81,13 +81,18 @@ int main(int argc, char **argv) { @autoreleasepool { try {
  CHECK([button(window.contentView,2).title isEqualToString:russian?@"Сниппеты":@"Snippets"]);
  CHECK([button(window.contentView,5).title isEqualToString:russian?@"Копировать":@"Copy"]);
  CHECK([list.tableColumns[0].title isEqualToString:russian?@"Содержимое":@"Content"]);
- CHECK([list.tableColumns[1].title isEqualToString:russian?@"Тип / папка":@"Type / folder"]);
- CHECK(list.tableColumns.count==3);
- CHECK([list.tableColumns[2].title isEqualToString:russian?@"Источник":@"Source"]);
- auto cell=[&](NSUInteger column){return (NSTextField *)[list.delegate tableView:list viewForTableColumn:list.tableColumns[column] row:0];};
- CHECK([cell(0).stringValue isEqualToString:@"History entry"]);
- CHECK([cell(2).stringValue isEqualToString:@"PC"]);
-
+ CHECK(list.tableColumns.count==1 && list.rowHeight==60);
+ auto cell=[&]{return (NSTableCellView *)[list.delegate tableView:list viewForTableColumn:list.tableColumns[0] row:0];};
+ auto detail=[&]{return ((NSTextField *)find(cell(),@"workspace-detail")).stringValue;};
+ CHECK([cell().textField.stringValue isEqualToString:@"History entry"]);
+ CHECK([detail() hasSuffix:@"PC"]);
+ for(auto size:{NSMakeSize(880,580),NSMakeSize(1040,680)}){
+   [window setContentSize:size];
+   [window.contentView layoutSubtreeIfNeeded];
+   auto frame=list.enclosingScrollView.frame;
+   CHECK(frame.origin.x==216 && frame.size.width==round((size.width-248)*0.53));
+   CHECK(abs(list.tableColumns[0].width-list.enclosingScrollView.contentSize.width)<2);
+ }
  auto preview=(NSTextView *)find(window.contentView,@"workspace-preview");CHECK(preview&&!preview.editable&&preview.selectable);CHECK([preview.string containsString:@"history full text"]);
  [button(window.contentView,5) performClick:nil];CHECK(commands.size()==1);CHECK(commands.back().id=="history"&&commands.back().invocation.copy_only&&!commands.back().invocation.delete_only);
  auto search=(NSSearchField *)find(window.contentView,@"workspace-filter");search.stringValue=@"absent";
@@ -95,7 +100,7 @@ int main(int argc, char **argv) { @autoreleasepool { try {
  CHECK([preview.string isEqualToString:russian?@"По этому фильтру ничего не найдено.":@"No entries match this filter."]);
  search.stringValue=@"";[search.delegate controlTextDidChange:[NSNotification notificationWithName:NSControlTextDidChangeNotification object:search]];
  [button(window.contentView,2) performClick:nil];CHECK(list.numberOfRows==1);
- CHECK([cell(2).stringValue isEqualToString:russian?@"Это устройство":@"This device"]);CHECK(!button(window.contentView,6).enabled);CHECK(!button(window.contentView,7).enabled);
+ CHECK([detail() hasSuffix:russian?@"Это устройство":@"This device"]);CHECK(!button(window.contentView,6).enabled);CHECK(!button(window.contentView,7).enabled);
  [button(window.contentView,5) performClick:nil];CHECK(commands.back().id=="snippet");
  // Exercise the actual workspace button with a real settings window, including
  // AppKit layout and close/reopen; a command-only assertion misses show failures.

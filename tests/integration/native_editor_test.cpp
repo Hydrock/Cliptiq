@@ -170,7 +170,7 @@ int run() {
     CHECK([body performKeyEquivalent:undo_event]);
     CHECK(session->content().empty());
     click(@"editor-redo");
-    auto enabled = (NSButton *)find(window.contentView, @"editor-enabled");
+    auto enabled = (NSSwitch *)find(window.contentView, @"editor-enabled");
     enabled.state = NSControlStateValueOff;
     [NSApp sendAction:enabled.action to:enabled.target from:enabled];
 #else
@@ -270,7 +270,7 @@ int run() {
     CHECK(SendMessageW(GetDlgItem(window, 503), BM_GETCHECK, 0, 0) ==
           BST_UNCHECKED);
 #elif defined(__APPLE__)
-    enabled = (NSButton *)find(window.contentView, @"editor-enabled");
+    enabled = (NSSwitch *)find(window.contentView, @"editor-enabled");
     enabled.state = NSControlStateValueOn;
     [NSApp sendAction:enabled.action to:enabled.target from:enabled];
     CHECK(enabled.state == NSControlStateValueOff);
