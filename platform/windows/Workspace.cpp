@@ -247,8 +247,10 @@ bool Workspace::message(UINT msg,WPARAM wp,LPARAM lp,LRESULT& result){
   if(HIWORD(wp)!=BN_CLICKED)return false;
   if(id==History||id==Snippets){select_page(id==History?MenuKind::History:MenuKind::Snippets);}
   else if(id==Update){
-   if(reinterpret_cast<HWND>(lp)==update_&&IsWindowVisible(update_))
+   if(reinterpret_cast<HWND>(lp)==update_ && IsWindowVisible(update_) && !IsIconic(owner_)){
+    ShowWindow(owner_,SW_MINIMIZE);
     action_({MenuAction::DownloadUpdates,"",model_.revision});
+   }
   }
   else if(id==Copy)execute(false);else if(id==Erase)execute(true);
   else if(id==Settings||id==Clear||id==WorkspaceQuit){auto action=id==Settings?MenuAction::OpenSettings:id==Clear?MenuAction::ClearHistory:MenuAction::Quit;action_({action,"",model_.revision});}

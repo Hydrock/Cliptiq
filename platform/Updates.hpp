@@ -19,11 +19,13 @@ class NativeUpdates {
 #ifdef _WIN32
   std::future<Result<windows_update::Pending>> download_;
   bool poll_download();
+  std::wstring installed_notes_;
 #endif
 public:
 #ifdef _WIN32
   std::function<void()> quit_for_update;
   static int finish_update(int host_result);
+  std::wstring take_installed_notes(){std::wstring notes;notes.swap(installed_notes_);return notes;}
 #endif
   const std::string& available_tag() const { return available_tag_; }
 #if defined(__APPLE__) || defined(_WIN32)

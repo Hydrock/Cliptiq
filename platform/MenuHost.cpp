@@ -72,6 +72,8 @@
 // clang-format off
 #include <windows.h>
 #include <shellapi.h>
+#include <commctrl.h>
+#include "LocaleNative.hpp"
 // clang-format on
 #endif
 using namespace cliptiq;
@@ -1022,6 +1024,11 @@ int host(int argc, char **argv) {
 #ifdef CLIPTIQ_WITH_LIFECYCLE
     auto ipc_checked = std::chrono::steady_clock::now();
 #endif
+#if defined(CLIPTIQ_GUI_ENTRY) && defined(CLIPTIQ_WITH_UPDATES)
+    auto installed_notes = background && !smoke && !demo ? updates.take_installed_notes() : std::wstring{};
+    // Let the updater finish its three-second restart check before presenting notes.
+    const auto notes_ready = std::chrono::steady_clock::now() + std::chrono::seconds(3);
+#endif
     while (!quit) {
 #ifdef __APPLE__
       @autoreleasepool {
@@ -1220,6 +1227,22 @@ int host(int argc, char **argv) {
 #endif
       auto now = std::chrono::steady_clock::now();
 #ifdef CLIPTIQ_WITH_UPDATES
+#ifdef CLIPTIQ_GUI_ENTRY
+      if (!installed_notes.empty() && now >= notes_ready) {
+        auto title = lw(L"What’s new in Cliptiq");
+        TASKDIALOGCONFIG dialog{};
+        dialog.cbSize = sizeof(dialog);
+        dialog.pszWindowTitle = L"Cliptiq " CLIPTIQ_VERSION;
+        dialog.pszMainInstruction = title;
+        dialog.pszContent = installed_notes.c_str();
+        dialog.dwCommonButtons = TDCBF_OK_BUTTON;
+        dialog.dwFlags = TDF_ALLOW_DIALOG_CANCELLATION;
+        dialog.cxWidth = 300;
+        if (FAILED(TaskDialogIndirect(&dialog, nullptr, nullptr, nullptr)))
+          MessageBoxW(nullptr, installed_notes.c_str(), title, MB_OK | MB_ICONINFORMATION);
+        installed_notes.clear();
+      }
+#endif
       if (!smoke && updates.poll()) {
 #if defined(__APPLE__) || defined(_WIN32)
         ui.set_update_tag(updates.available_tag());

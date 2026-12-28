@@ -159,10 +159,38 @@ Result<std::string> native_update_feed(){
   return github_release_tag(feed.value());
 }
 
+std::wstring windows_update::release_notes(const std::string& tag,const std::string& installed){
+  if(tag!="windows-v"+installed && tag!="v"+installed)return {};
+  // Keep the recent Windows changes inside the signed executable for offline use.
+  static const struct {const char* version;const wchar_t* description;} entries[]={
+    {"0.1.10",L"Updates no longer interrupt your work. Cliptiq minimizes when you start an update and shows what changed after installation."},
+    {"0.1.9",L"Cliptiq checks for updates at startup. You can also choose hourly checks in Settings."},
+    {"0.1.8",L"A blue update button now appears in the sidebar when a new version is available."},
+    {"0.1.7",L"History and snippets share one window. You can check for updates from Settings."},
+  };
+  std::wstring notes;
+  for(const auto& entry:entries){
+    if(newer_release_tag(entry.version,installed))continue;
+    if(!notes.empty())notes+=L"\n\n";
+    notes+=L"v"+wide(entry.version)+L"\n• "+lw(entry.description);
+  }
+  return notes;
+}
+
 Result<void> NativeUpdates::initialize(){
   auto tag=cached(L"Available");
   if(newer_release_tag(version_tag(tag),CLIPTIQ_VERSION)) available_tag_=tag;
-  else remember(L"Available","");
+  else if(!tag.empty()){
+    // Existing installers launch --background and leave the old EXE beside the new one.
+    auto notes=windows_update::release_notes(tag,CLIPTIQ_VERSION);
+    if(!notes.empty()){
+      auto exe=windows_update::installation();
+      std::error_code error;
+      if(!exe.empty() && std::filesystem::is_regular_file(exe.wstring()+L".previous",error))
+        installed_notes_=std::move(notes);
+    }
+    remember(L"Available","");
+  }
   return {};
 }
 bool NativeUpdates::manages_schedule()const{return false;}
@@ -180,18 +208,11 @@ Result<void> NativeUpdates::check_now(bool automatic){
 
 void NativeUpdates::present_result(){
   if(successful_) remember(L"Available",available_tag_);
-  bool offer=successful_ && !available_tag_.empty();
-  if(!manual_ && (!offer || cached(L"Offered")==available_tag_)) return;
-  std::wstring text=offer ? std::wstring(lw(L"A new version of Cliptiq is available"))+L" "+wide(version_tag(available_tag_))
-                          : lw(successful_?L"Cliptiq is up to date.":L"Could not check for updates. Try again later.");
+  // Discovery is passive. Only the sidebar or tray command starts installation.
+  if(!manual_ || (successful_ && !available_tag_.empty())) return;
+  std::wstring text=lw(successful_?L"Cliptiq is up to date.":L"Could not check for updates. Try again later.");
   text+=L"\n"+std::wstring(lw(L"Installed version"))+L" " CLIPTIQ_VERSION;
-  if(offer){
-    remember(L"Offered",available_tag_);
-    text+=L"\n\n"+std::wstring(lw(quit_for_update && !windows_update::installation().empty() ?
-        L"Cliptiq will download the update from GitHub, install it and restart." : L"Open GitHub Release"));
-  }
-  if(MessageBoxW(nullptr,text.c_str(),L"Cliptiq",MB_SETFOREGROUND|MB_ICONINFORMATION|
-      (offer?MB_YESNO:MB_OK))==IDYES && offer) install_update();
+  MessageBoxW(nullptr,text.c_str(),L"Cliptiq",MB_OK|MB_ICONINFORMATION);
 }
 
 void NativeUpdates::install_update(){

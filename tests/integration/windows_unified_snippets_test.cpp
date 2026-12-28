@@ -23,8 +23,12 @@ int main(){try{
  options.workspace_snippets=[&](std::uintptr_t parent,std::function<void(const SnippetId&)>){if(!parent){editor.unmount();return Result<void>{};}++mounts;return editor.show_embedded(session,parent,[&](const SnippetId& value){check(value==id,"wrong copied id");copied=session->content();++copies;});};
  options.workspace_can_close=[&]{return editor.can_close();};
  options.windows_message_filter=[&](std::uintptr_t m){return editor.pre_translate(m);};
+ HWND updateOwner=nullptr;
  NativeMenu ui(options,[&](MenuCommand command){
-  if(command.action==MenuAction::DownloadUpdates)++updates;
+  if(command.action==MenuAction::DownloadUpdates){
+   check(IsIconic(updateOwner),"minimize before dispatching the update");
+   ++updates;
+  }
  });
  check(bool(ui.initialize()),"initialize");
  ui.set_update_tag("windows-v4000.1.7");
@@ -40,7 +44,10 @@ int main(){try{
  check(update&&IsWindowVisible(update),"cached update shown on opening snippets");
  auto caption=[&]{wchar_t label[128]{};GetWindowTextW(update,label,128);return std::wstring(label);};
  check(caption()==L"Обновить до 4000.1.7","Windows tag must display a plain version");
+ updateOwner=root;
  SendMessageW(update,BM_CLICK,0,0);
+ check(IsIconic(root),"update must minimize the workspace");
+ ShowWindow(root,SW_RESTORE);
  check(updates==1,"click must invoke the existing update command once");
  ui.set_update_tag("v4000.2.0");
  check(caption()==L"Обновить до 4000.2.0","replace an already advertised release");

@@ -430,7 +430,7 @@ struct NativeMenu::State : std::enable_shared_from_this<State> {
         SetFocus(GetDlgItem(w, 1));
         return 0;
       case WM_SIZE:
-        s->layout();
+        if(wp!=SIZE_MINIMIZED)s->layout();
         return 0;
       case WM_GETMINMAXINFO:
         if(s->options.workspace_enabled){auto limit=reinterpret_cast<MINMAXINFO*>(lp);limit->ptMinTrackSize={MulDiv(880,s->dpi,96),MulDiv(580,s->dpi,96)};return 0;}
