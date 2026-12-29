@@ -157,6 +157,7 @@ NSString *str(const std::string &s) {
 }
 using Choices = std::vector<std::pair<std::string, NSString *>>;
 Choices choices(const std::string &key) {
+  if (key == "sound_pair") return {{"0", loc(@"Classic")}, {"1", loc(@"Drops")}, {"2", loc(@"Bells")}};
   if (key == "sort") return {{"0", loc(@"Copy time")}, {"1", loc(@"Last used")}};
   if (key == "unknown_source") return {{"0", loc(@"Reject when exclusions exist")}, {"1", loc(@"Allow")}, {"2", loc(@"Reject")}};
   if (key.find("modifier") != std::string::npos) return {{"0", loc(@"None")}, {"1", @"Control"}, {"2", @"Shift"}, {"4", @"Option"}, {"8", @"Command"}};
@@ -181,7 +182,7 @@ struct NativeSettings::State : std::enable_shared_from_this<State> {
   NSTabView *tabs=nil;
   std::array<bool,11> loaded{};
   std::function<void(unsigned)> load_page;
-  std::function<void(bool, int)> preview;
+  std::function<void(bool, unsigned, unsigned)> preview;
   NSButton *previewCopy = nil, *previewPaste = nil;
   std::function<Result<void>(Settings)> apply;
   std::function<Result<void>(const HotkeyMap &)> authorize;
@@ -190,6 +191,24 @@ struct NativeSettings::State : std::enable_shared_from_this<State> {
     NSView *view;
     bool boolean, multiline;
   };
+  std::map<std::string, std::string> control_values(bool sound_only = false) const {
+    std::map<std::string, std::string> values;
+    for (const auto &c : controls) {
+      if (sound_only && c.key != "sound_volume" && c.key != "sound_pair") continue;
+      if (c.boolean)
+        values[c.key] =
+            [(NSSwitch *)c.view state] == NSControlStateValueOn ? "1" : "0";
+      else if ([c.view isKindOfClass:NSPopUpButton.class]) {
+        NSString *value = [[(NSPopUpButton *)c.view selectedItem] representedObject];
+        values[c.key] = value.UTF8String ?: "";
+      }
+      else if (c.multiline)
+        values[c.key] = [(NSTextView *)c.view string].UTF8String ?: "";
+      else
+        values[c.key] = [(NSTextField *)c.view stringValue].UTF8String ?: "";
+    }
+    return values;
+  }
   std::vector<Control> controls;
   ~State() {
     if (target)
@@ -205,21 +224,7 @@ struct NativeSettings::State : std::enable_shared_from_this<State> {
       message.stringValue=result?loc(@"Network settings saved."):str(result.error().message);
       return;
     }
-    std::map<std::string, std::string> values;
-    for (auto &c : controls) {
-      if (c.boolean)
-        values[c.key] =
-            [(NSSwitch *)c.view state] == NSControlStateValueOn ? "1" : "0";
-      else if ([c.view isKindOfClass:NSPopUpButton.class]) {
-        NSString *value = [[(NSPopUpButton *)c.view selectedItem] representedObject];
-        values[c.key] = value.UTF8String ?: "";
-      }
-      else if (c.multiline)
-        values[c.key] = [(NSTextView *)c.view string].UTF8String ?: "";
-      else
-        values[c.key] = [(NSTextField *)c.view stringValue].UTF8String ?: "";
-    }
-    auto draft = edit_settings(settings, values);
+    auto draft = edit_settings(settings, control_values());
     if (!draft) {
       message.stringValue = str(draft.error().message);
       return;
@@ -280,12 +285,11 @@ NativeSettings::show(Settings settings, const Capabilities &caps,
   s->target->preview = [weak](bool paste) {
     if (auto state = weak.lock()) {
       [state->window makeFirstResponder:nil];
-      for (const auto &c : state->controls) if (c.key == "sound_volume") {
-        auto value = [(NSTextField *)c.view stringValue].UTF8String ?: "";
-        auto draft = edit_settings(state->settings, {{"sound_volume", value}});
-        if (!draft) { state->message.stringValue = str(draft.error().message); return; }
-        if (state->preview) state->preview(paste, std::stoi(draft.value().values.at("sound_volume")));
-      }
+      auto draft = edit_settings(state->settings, state->control_values(true));
+      if (!draft) { state->message.stringValue = str(draft.error().message); return; }
+      const auto& values = draft.value().values;
+      if (state->preview) state->preview(paste, std::stoul(values.at("sound_volume")),
+                                         std::stoul(values.at("sound_pair")));
     }
   };
   constexpr CGFloat rail=desktop::railWidth;
@@ -601,7 +605,7 @@ void NativeSettings::encryption_status(std::function<Result<bool>()> cb) {
   state_->encryption_status = std::move(cb);
 }
 void NativeSettings::snippet_security(std::function<void()> cb) { state_->snippet_security=std::move(cb); }
-void NativeSettings::sound_preview(std::function<void(bool, int)> callback) {
+void NativeSettings::sound_preview(std::function<void(bool, unsigned, unsigned)> callback) {
   state_->preview = std::move(callback);
   state_->previewCopy.enabled = bool(state_->preview);
   state_->previewPaste.enabled = bool(state_->preview);

@@ -65,7 +65,7 @@ public:
 #ifdef __APPLE__
   void advanced_apply(std::function<Result<void>()>);
 #endif
-  void sound_preview(std::function<void(bool, int)>);
+  void sound_preview(std::function<void(bool, unsigned, unsigned)>);
   void status(const std::string &);
   bool record_chord(const KeyChord &);
 };

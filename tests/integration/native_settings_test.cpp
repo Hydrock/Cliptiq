@@ -89,6 +89,16 @@ int run() {
     ui.snippet_security([&]{encrypted=true;});
     ui.change_master_password([]{});
 #endif
+#ifdef _WIN32
+    caps.platform = CapturePlatform::Windows;
+    unsigned preview_pair = 0, preview_volume = 0;
+    bool preview_paste = false;
+    ui.sound_preview([&](bool paste, unsigned volume, unsigned pair) {
+      preview_pair = pair;
+      preview_volume = volume;
+      preview_paste = paste;
+    });
+#endif
     unsigned checks=0;
     ui.update_check([&]{++checks;});
     CHECK(ui.show(settings, caps, [&](Settings s) {
@@ -133,6 +143,22 @@ int run() {
     CHECK(rail.right < first.left);
     CHECK(SetWindowTextW(child(window, 1000), L"5"));
     auto fields = settings_fields(settings, caps);
+    auto pair = std::find_if(fields.begin(), fields.end(),
+                             [](const auto &f) { return f.key == "sound_pair"; });
+    CHECK(pair != fields.end());
+    auto picker = child(window, 1000 + int(pair - fields.begin()));
+    CHECK(IsWindowEnabled(picker) && SendMessageW(picker, CB_GETCOUNT, 0, 0) == 3);
+    CHECK(SendMessageW(picker, CB_GETCURSEL, 0, 0) == 0);
+    SendMessageW(navigation, LB_SETCURSEL, int(SettingsGroup::Sounds), 0);
+    SendMessageW(window, WM_COMMAND, MAKEWPARAM(200, LBN_SELCHANGE), reinterpret_cast<LPARAM>(navigation));
+    CHECK(shown(picker));
+    SendMessageW(picker, CB_SETCURSEL, 2, 0);
+    SendMessageW(child(window, 300), BM_CLICK, 0, 0);
+    CHECK(preview_pair == 2 && preview_volume == 25 && !preview_paste);
+    SendMessageW(child(window, 301), BM_CLICK, 0, 0);
+    CHECK(preview_pair == 2 && preview_paste && applied == 0);
+    SendMessageW(navigation, LB_SETCURSEL, 0, 0);
+    SendMessageW(window, WM_COMMAND, MAKEWPARAM(200, LBN_SELCHANGE), reinterpret_cast<LPARAM>(navigation));
     auto duplicate = std::find_if(fields.begin(), fields.end(),
                                   [](const auto &f) { return f.key == "duplicates"; });
     CHECK(duplicate != fields.end());

@@ -26,8 +26,8 @@ Cliptiq — менеджер буфера обмена для **Windows и macOS
 
 | Система | Скачать | Как запустить |
 | --- | --- | --- |
-| Windows x64 | [Скачать EXE 0.1.10](https://github.com/Hydrock/Cliptiq/releases/download/windows-v0.1.10/Cliptiq-0.1.10-Windows-x64.exe) | Переименуйте файл в `Cliptiq.exe`, поместите его в папку `%LOCALAPPDATA%\Programs\Cliptiq` и запустите. Если папки нет, создайте её. |
-| macOS 13 и новее, Apple Silicon | [Скачать ZIP 0.1.5](https://github.com/Hydrock/Cliptiq/releases/download/v0.1.5/Cliptiq-0.1.5-macOS-arm64.zip) | Распакуйте архив, перенесите Cliptiq в «Программы» и откройте приложение. |
+| Windows x64 | [Скачать EXE 0.1.11](https://github.com/Hydrock/Cliptiq/releases/download/windows-v0.1.11/Cliptiq-0.1.11-Windows-x64.exe) | Переименуйте файл в `Cliptiq.exe`, поместите его в папку `%LOCALAPPDATA%\Programs\Cliptiq` и запустите. Если папки нет, создайте её. |
+| macOS 13 и новее, Apple Silicon | [Скачать ZIP 0.1.8](https://github.com/Hydrock/Cliptiq/releases/download/v0.1.8/Cliptiq-0.1.8-macOS-arm64.zip) | Распакуйте архив, перенесите Cliptiq в «Программы» и откройте приложение. |
 
 Файл для Windows распространяется без подписи издателя, а тестовая сборка для Mac — без проверки Apple. Система может заблокировать запуск. Не отключайте защиту ради установки.
 
@@ -86,7 +86,7 @@ Cliptiq передаёт новые копии. Старая история ос
 
 ## Дизайн интерфейса
 
-[Скачать дизайн-гайд Cliptiq для macOS, Windows и Linux](https://github.com/Hydrock/Cliptiq/releases/download/windows-v0.1.10/Cliptiq-Design-Guide.html). Сохраните HTML-файл и откройте его в браузере. Он работает без интернета. [Актуальный исходник](docs/hex-design-guide.html) хранится в репозитории.
+[Скачать дизайн-гайд Cliptiq для macOS, Windows и Linux](https://github.com/Hydrock/Cliptiq/releases/download/windows-v0.1.11/Cliptiq-Design-Guide.html). Сохраните HTML-файл и откройте его в браузере. Он работает без интернета. [Актуальный исходник](docs/hex-design-guide.html) хранится в репозитории.
 
 ## Настройки и приватность
 

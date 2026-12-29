@@ -322,7 +322,8 @@ int host(int argc, char **argv) {
 #ifdef CLIPTIQ_WITH_SETTINGS
     auto preferences = take(load_settings(store));
 #ifdef CLIPTIQ_WITH_SOUND
-    auto configure_sound = [&]{sound.configure(preferences.values.at("sound_copy")=="1",preferences.values.at("sound_paste")=="1",unsigned(std::stoul(preferences.values.at("sound_volume"))));};
+    auto configure_sound = [&]{sound.configure(preferences.values.at("sound_copy")=="1",preferences.values.at("sound_paste")=="1",unsigned(std::stoul(preferences.values.at("sound_volume"))),
+        unsigned(std::stoul(preferences.values.at("sound_pair"))));};
     configure_sound();
 #endif
 #ifdef CLIPTIQ_WITH_LIFECYCLE
@@ -510,7 +511,7 @@ int host(int argc, char **argv) {
     }
 #endif
 #ifdef CLIPTIQ_WITH_SOUND
-    if(!smoke)settings_window.sound_preview([&](bool paste,int volume){sound.preview(paste,unsigned(volume<0?0:volume));});
+    if(!smoke)settings_window.sound_preview([&](bool paste,unsigned volume,unsigned pair){sound.preview(paste,volume,pair);});
 #endif
 #ifdef CLIPTIQ_WITH_EDITOR
     NativeSnippetEditor editor_window;

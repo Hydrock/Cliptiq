@@ -70,6 +70,7 @@ LRESULT CALLBACK paint_choice(HWND w, UINT msg, WPARAM wp, LPARAM lp,
 }
 using Choices = std::vector<std::pair<std::string, std::wstring>>;
 Choices choices(const std::string &key) {
+  if (key == "sound_pair") return {{"0", lw(L"Classic")}, {"1", lw(L"Drops")}, {"2", lw(L"Bells")}};
   if (key == "updates_interval") return {{"3600", lw(L"Every hour")}, {"86400", lw(L"Every day")},
                                          {"604800", lw(L"Every week")}, {"2592000", lw(L"Every 30 days")}};
   if (active_locale() != "ru") {
@@ -133,14 +134,13 @@ struct NativeSettings::State : std::enable_shared_from_this<State> {
     r.left += px(24);
     draw(d.hDC,font,selected ? ink : secondary,r,titles[d.itemID].c_str());
   }
-  std::function<void(bool, int)> preview;
+  std::function<void(bool, unsigned, unsigned)> preview;
   HWND preview_copy = nullptr, preview_paste = nullptr;
   void test_sound(bool paste) {
-    for (const auto &c : controls) if (c.key == "sound_volume") {
-      auto draft = edit_settings(settings, {{"sound_volume", text(c.window)}});
-      if (!draft) { set_message(wide(draft.error().message)); return; }
-      if (preview) preview(paste, std::stoi(draft.value().values.at("sound_volume")));
-    }
+    auto draft = edit_settings(settings, control_values(true));
+    if (!draft) { set_message(wide(draft.error().message)); return; }
+    const auto& values = draft.value().values;
+    if (preview) preview(paste, std::stoul(values.at("sound_volume")), std::stoul(values.at("sound_pair")));
   }
   std::function<Result<void>(Settings)> apply;
   std::function<Result<void>(const HotkeyMap &)> authorize;
@@ -150,6 +150,18 @@ struct NativeSettings::State : std::enable_shared_from_this<State> {
     bool boolean;
     Choices options;
   };
+  std::map<std::string, std::string> control_values(bool sound_only = false) const {
+    std::map<std::string, std::string> values;
+    for (const auto &c : controls) {
+      if (sound_only && c.key != "sound_volume" && c.key != "sound_pair") continue;
+      values[c.key] =
+          c.boolean
+              ? (SendMessageW(c.window, BM_GETCHECK, 0, 0) == BST_CHECKED ? "1"
+                                                                          : "0")
+              : (!c.options.empty() ? c.options.at(std::size_t(SendMessageW(c.window, CB_GETCURSEL, 0, 0))).first : text(c.window));
+    }
+    return values;
+  }
   std::vector<Control> controls;
   struct Page {
     HWND window = nullptr;
@@ -461,14 +473,7 @@ struct NativeSettings::State : std::enable_shared_from_this<State> {
   }
   void save() {
     auto keep = shared_from_this();
-    std::map<std::string, std::string> values;
-    for (auto &c : controls)
-      values[c.key] =
-          c.boolean
-              ? (SendMessageW(c.window, BM_GETCHECK, 0, 0) == BST_CHECKED ? "1"
-                                                                          : "0")
-              : (!c.options.empty() ? c.options.at(std::size_t(SendMessageW(c.window, CB_GETCURSEL, 0, 0))).first : text(c.window));
-    auto draft = edit_settings(settings, values);
+    auto draft = edit_settings(settings, control_values());
     if (!draft) {
       set_message(wide(draft.error().message));
       return;
@@ -811,7 +816,7 @@ bool NativeSettings::confirm_clear() const {
 void NativeSettings::advanced(std::function<void(void*)> cb) { state_->advanced=std::move(cb); }
 void NativeSettings::update_check(std::function<void()> cb) { state_->update_check=std::move(cb); }
 void NativeSettings::snippet_security(std::function<void()> cb) { state_->snippet_security=std::move(cb); }
-void NativeSettings::sound_preview(std::function<void(bool, int)> callback) {
+void NativeSettings::sound_preview(std::function<void(bool, unsigned, unsigned)> callback) {
   state_->preview = std::move(callback);
   if (state_->preview_copy) EnableWindow(state_->preview_copy, bool(state_->preview));
   if (state_->preview_paste) EnableWindow(state_->preview_paste, bool(state_->preview));

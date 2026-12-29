@@ -254,7 +254,7 @@ bool NativeSettings::confirm_clear() const {
 void NativeSettings::advanced(std::function<void(void*)> cb) { state_->advanced=std::move(cb); }
 void NativeSettings::update_check(std::function<void()> cb) { state_->update_check=std::move(cb); }
 void NativeSettings::snippet_security(std::function<void()> cb) { state_->snippet_security=std::move(cb); }
-void NativeSettings::sound_preview(std::function<void(bool, int)>) {}
+void NativeSettings::sound_preview(std::function<void(bool, unsigned, unsigned)>) {}
 void NativeSettings::status(const std::string &value) {
   if (state_->message)
     gtk_label_set_text(GTK_LABEL(state_->message), value.c_str());

@@ -13,8 +13,11 @@ static unsigned read(const std::vector<unsigned char>& w, unsigned p, unsigned n
 int main() {
   try {
     using cliptiq::windows::sound_wave;
-    for (bool paste : {false, true}) {
-      const auto w = sound_wave(paste, 100);
+    for (bool paste : {false, true}) for (unsigned pair = 0; pair < 3; ++pair) {
+      const auto w = sound_wave(paste, 100, pair);
+      for (unsigned previous = 0; previous < pair; ++previous)
+        CHECK(w != sound_wave(paste, 100, previous));
+      CHECK(w != sound_wave(!paste, 100, pair));
       CHECK(std::string(w.begin(), w.begin() + 4) == "RIFF");
       CHECK(std::string(w.begin() + 8, w.begin() + 16) == "WAVEfmt ");
       CHECK(std::string(w.begin() + 36, w.begin() + 40) == "data");
@@ -31,10 +34,10 @@ int main() {
         peak = std::max(peak, sample < 0 ? -sample : sample);
       }
       CHECK(peak > 0 && peak <= 6000);
-      const auto silent = sound_wave(paste, 0);
+      const auto silent = sound_wave(paste, 0, pair);
       CHECK(std::all_of(silent.begin() + 44, silent.end(), [](auto b) { return b == 0; }));
-      CHECK(sound_wave(paste, 101) == w);
-      CHECK(sound_wave(paste, 25) != w);
+      CHECK(sound_wave(paste, 101, pair) == w);
+      CHECK(sound_wave(paste, 25, pair) != w);
     }
     CHECK(sound_wave(false, 25) != sound_wave(true, 25));
     std::cout << "PASS bounded gentle PCM WAV cues, silence, volume and distinct events\n";

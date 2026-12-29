@@ -55,6 +55,7 @@ int main(int argc,char**argv){
     if(notes.find(L"v0.1.9")!=0 || notes.find(L"v0.1.8")==notes.npos ||
        notes.find(L"v0.1.10")!=notes.npos || notes!=release_notes("v0.1.9","0.1.9"))return 23;
     if(release_notes("windows-v0.1.10","0.1.10").find(L"v0.1.10")!=0)return 24;
+    if(release_notes("windows-v0.1.11","0.1.11").find(L"v0.1.11")!=0)return 25;
     const std::string url="https://github.com/Hydrock/Cliptiq/releases/tag/windows-v0.1.8";
     auto fallback=cliptiq::latest_windows_tag(url,"0.1.7");
     if(!fallback || fallback.value()!="windows-v0.1.8")return 19;

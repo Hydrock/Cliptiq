@@ -14,7 +14,7 @@ extern "C" BOOL WINAPI cliptiq_test_play_sound(LPCWSTR, HMODULE, DWORD);
 #endif
 
 namespace cliptiq::windows {
-std::vector<unsigned char> sound_wave(bool paste, unsigned volume) {
+std::vector<unsigned char> sound_wave(bool paste, unsigned volume, unsigned pair) {
   constexpr unsigned rate = 16000;
   const unsigned count = paste ? 1760 : 1280; // 110 / 80 ms
   std::vector<unsigned char> wave(44 + count * 2, 0);
@@ -33,12 +33,21 @@ std::vector<unsigned char> sound_wave(bool paste, unsigned volume) {
   constexpr double pi = 3.14159265358979323846;
   const double amplitude = 5500.0 * std::min(volume, 100u) / 100.0;
   for (unsigned i = 0; i < count; ++i) {
-    // Sine-squared window gives zero amplitude and slope at both ends.
+    // The window keeps both ends silent.
     const double t = double(i) / rate;
     const double progress = double(i) / (count - 1);
-    const double window = std::sin(pi * progress);
+    const double envelope = pair == 1 || pair == 2 ? std::sqrt(progress) : progress;
+    const double window = std::sin(pi * envelope);
     double tone;
-    if (paste) {
+    if (pair == 1) {
+      // Drops sweep in opposite directions with a quick, soft attack.
+      const double phase = paste ? 820 * t - 2500 * t * t : 340 * t + 3800 * t * t;
+      tone = std::sin(2 * pi * phase) * (1 - progress);
+    } else if (pair == 2) {
+      // A bell with a brighter partial that fades before the fundamental.
+      const double phase = 2 * pi * (paste ? 880 : 1320) * t;
+      tone = 0.68 * std::sin(phase) + 0.32 * std::sin(2.71 * phase) * (1 - progress);
+    } else if (paste) {
       // Two soft lower pulses with a quiet valley between them.
       const double pulses = std::sin(2 * pi * progress);
       tone = std::sin(2 * pi * 620 * t) * pulses * pulses;
@@ -58,6 +67,7 @@ struct NativeSound::State {
   Play play = nullptr;
   bool started = false;
   bool attempted = false;
+  unsigned cached_pair = 0;
   unsigned cached_volume = 101;
   std::vector<unsigned char> copy;
   std::vector<unsigned char> paste;
@@ -70,15 +80,16 @@ struct NativeSound::State {
 };
 NativeSound::NativeSound() = default;
 NativeSound::~NativeSound() = default;
-void NativeSound::configure(bool copy, bool paste, unsigned volume) {
+void NativeSound::configure(bool copy, bool paste, unsigned volume, unsigned pair) {
+  pair_ = pair;
   copy_ = copy;
   paste_ = paste;
   volume_ = std::min(volume, 100u);
 }
-void NativeSound::play_copy() { if (copy_) play(false, volume_); }
-void NativeSound::play_paste() { if (paste_) play(true, volume_); }
-void NativeSound::preview(bool paste, unsigned volume) { play(paste, std::min(volume, 100u)); }
-void NativeSound::play(bool paste, unsigned volume) {
+void NativeSound::play_copy() { if (copy_) play(false, volume_, pair_); }
+void NativeSound::play_paste() { if (paste_) play(true, volume_, pair_); }
+void NativeSound::preview(bool paste, unsigned volume, unsigned pair) { play(paste, std::min(volume, 100u), pair); }
+void NativeSound::play(bool paste, unsigned volume, unsigned pair) {
 #ifdef _WIN32
   try {
   if (!volume) return;
@@ -94,14 +105,15 @@ void NativeSound::play(bool paste, unsigned volume) {
 #endif
   }
   if (!s.play) return;
-  if (s.cached_volume != volume) {
+  if (s.cached_volume != volume || s.cached_pair != pair) {
     // Allocate first so failure leaves any existing playback storage valid.
-    auto copy = sound_wave(false, volume);
-    auto paste_wave = sound_wave(true, volume);
+    auto copy = sound_wave(false, volume, pair);
+    auto paste_wave = sound_wave(true, volume, pair);
     s.stop();
     s.copy.swap(copy);
     s.paste.swap(paste_wave);
     s.cached_volume = volume;
+    s.cached_pair = pair;
   }
   const auto& wave = paste ? s.paste : s.copy;
   if (s.play(reinterpret_cast<LPCWSTR>(wave.data()), nullptr,
@@ -115,6 +127,7 @@ void NativeSound::play(bool paste, unsigned volume) {
 #else
   (void)paste;
   (void)volume;
+  (void)pair;
 #endif
 }
 } // namespace cliptiq::windows

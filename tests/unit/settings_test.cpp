@@ -154,7 +154,7 @@ int main() {
     s.values["history_count"] = "47";
     CHECK(save_settings(store, s));
     CHECK(sqlite3_exec(store.connection(),
-        "DELETE FROM settings WHERE key IN ('t09.sound_copy','t09.sound_paste','t09.sound_volume')",
+        "DELETE FROM settings WHERE key IN ('t09.sound_copy','t09.sound_paste','t09.sound_pair','t09.sound_volume')",
         nullptr, nullptr, nullptr) == SQLITE_OK);
     auto old = take(load_settings(store));
     CHECK(old.values.at("history_count") == "47" && old.revision == 1);
@@ -164,9 +164,13 @@ int main() {
       invalid.values["sound_volume"] = value;
       CHECK(!save_settings(store, invalid));
     }
+    CHECK(old.values.at("sound_pair") == "0");
+    CHECK(!edit_settings(old, {{"sound_pair", "3"}}));
+    old.values["sound_pair"] = "2";
     old.values["sound_volume"] = "100";
     old.values["sound_copy"] = "0";
     CHECK(save_settings(store, old));
+    CHECK(take(load_settings(store)).values.at("sound_pair") == "2");
     CHECK(take(load_settings(store)).values.at("sound_copy") == "0");
   });
   test("atomic_roundtrip_and_privacy_projection", [] {

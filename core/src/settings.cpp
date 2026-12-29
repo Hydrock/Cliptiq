@@ -89,6 +89,7 @@ const std::vector<Spec> &specs() {
        "https://github.com/Hydrock/Cliptiq", -1, -1},
       {SettingsGroup::Sounds, "sound_copy", "Sound on copy", "0", 0, 1},
       {SettingsGroup::Sounds, "sound_paste", "Sound on paste", "0", 0, 1},
+      {SettingsGroup::Sounds, "sound_pair", "Sound pair", "0", 0, 2},
       {SettingsGroup::Sounds, "sound_volume", "Sound volume (%)", "25", 0, 100}};
   return s;
 }
@@ -182,6 +183,7 @@ std::string setting_description(const std::string &key) {
     {"support", "Project page with source code, releases and information about Cliptiq."},
     {"sound_copy", "Play a short sound after a copy is saved to history or content is copied through Cliptiq."},
     {"sound_paste", "Play a short sound when Cliptiq sends a paste command. It does not monitor pastes in other apps."},
+    {"sound_pair", "Choose a matching pair of sounds for copying and pasting."},
     {"sound_volume", "Volume of Cliptiq sounds from 0 to 100%. Test buttons let you hear them before saving."},
     {"hotkey:main", "Open History and Snippets at the mouse pointer. Click the field and press a shortcut; Backspace clears it."},
     {"hotkey:history", "Another shortcut for the same quick menu. Click the field and press the keys; Backspace clears it."},
