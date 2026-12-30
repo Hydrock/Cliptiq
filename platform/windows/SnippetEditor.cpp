@@ -1,4 +1,5 @@
 #include "../LocaleNative.hpp"
+#include "../SaveFeedback.hpp"
 #include "cliptiq/editor.hpp"
 #include "ApplicationIcon.hpp"
 #define WIN32_LEAN_AND_MEAN
@@ -312,22 +313,32 @@ struct NativeSnippetEditor::State : std::enable_shared_from_this<State> {
     if (SUCCEEDED(ole))
       OleUninitialize();
   }
-  void status(Result<void> r) {
-    if (message)
-      SetWindowTextW(
-          message,
-          r ? wide((model->saving()
-                        ? std::string(lc("Saving locally..."))
-                        : lc("Saved locally.")))
-                  .c_str()
-            : wide(tr(r.error().message)).c_str());
+  SaveFeedback feedback;
+  using Phase = SaveFeedback::Phase;
+  using Event = SaveFeedback::Event;
+  RECT spinner{};
+  unsigned frame = 0;
+  void render_status() {
+    if (!message) return;
+    SetWindowTextW(message, wide(feedback.label()).c_str());
     layout();
+  }
+  void status(Result<void> r, Event event = Event::Change) {
+    if (feedback.update(r, *model, event)) render_status();
   }
   void poll() {
     if(!model || !window) return;
     auto result=model->poll_saves();
     if(!result) {pending_command=0;status(result.error());}
-    else if(result.value()) {status({});selected_label();}
+    else if(result.value()) {status({}, Event::Completed);selected_label();}
+    else if (feedback.tick(*model)) render_status();
+    if (feedback.phase == Phase::Saving) {
+      auto next = unsigned(GetTickCount64() / 75 % 12);
+      if (next != frame) {
+        frame = next;
+        InvalidateRect(window, &spinner, FALSE);
+      }
+    }
     history();
     if(pending_command && !model->saving()) {
       int command=pending_command;pending_command=0;
@@ -350,7 +361,7 @@ struct NativeSnippetEditor::State : std::enable_shared_from_this<State> {
             L"Cliptiq", MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2) != IDYES)
       return false;
     auto loaded = model->reload();
-    status(loaded);
+    status(loaded, Event::Selection);
     if (loaded)
       rebuild();
     return bool(loaded);
@@ -480,8 +491,9 @@ struct NativeSnippetEditor::State : std::enable_shared_from_this<State> {
               window,
               lw(L"Delete selected item? A folder also deletes its snippets."),
               L"Cliptiq", MB_YESNO | MB_ICONQUESTION | MB_DEFBUTTON2) == IDYES;
+      if (!yes) return;
       r = model->erase_selected(yes);
-      if (r && yes)
+      if (r)
         rebuild();
     } else if (command == 510 || command == 511) {
       r = command == 510 ? model->undo() : model->redo();
@@ -561,7 +573,8 @@ struct NativeSnippetEditor::State : std::enable_shared_from_this<State> {
     int top=y+buttonHeight+px(14);
     auto copyButton=GetDlgItem(window,515);
     int copyWidth=copyButton?std::max(px(124),measure(copyButton)+px(46)):0;
-    int messageWidth=std::max(1,width-copyWidth-px(16));
+    int inset = feedback.phase == Phase::Saving ? px(24) : 0;
+    int messageWidth=std::max(1,width-copyWidth-px(16)-inset);
     SelectObject(dc,small_font);
     std::wstring note(GetWindowTextLengthW(message)+1,0);
     GetWindowTextW(message,note.data(),int(note.size()));
@@ -578,7 +591,9 @@ struct NativeSnippetEditor::State : std::enable_shared_from_this<State> {
     place(enabled,right-toggleWidth-px(10),top+px(6),toggleWidth,px(32));
     place(body,document.left+px(14),start+px(12),right-document.left-px(28),bottom-start-px(24));
     if(copyButton)place(copyButton,right-copyWidth,bottom+px(12),copyWidth,px(32));
-    place(message,margin,bottom+px(12)+(footer-bounds.bottom)/2,messageWidth,bounds.bottom);
+    int center = bottom + px(12) + footer / 2;
+    spinner = {margin, center-px(9), margin+px(18), center+px(9)};
+    place(message,margin+inset,bottom+px(12)+(footer-bounds.bottom)/2,messageWidth,bounds.bottom);
     SelectObject(dc,previous);ReleaseDC(window,dc);
     InvalidateRect(window,nullptr,FALSE);
   }
@@ -591,6 +606,18 @@ struct NativeSnippetEditor::State : std::enable_shared_from_this<State> {
     auto border=high_contrast?fg:line;
     box(dc,area,bg,bg);
     if(!model||!tree||!font_dpi||!enabled)return;
+    if (feedback.phase == Phase::Saving) {
+      auto pen = CreatePen(PS_SOLID, px(2), high_contrast ? fg : accent);
+      auto old = SelectObject(dc, pen);
+      int x = spinner.left + px(9), y = spinner.top + px(9);
+      // Arc draws just the ring segment, without a line from the current point.
+      static constexpr int offsets[] = {0, 5, 9, 10, 9, 5, 0, -5, -9, -10, -9, -5};
+      auto dx = [&](int i) { return offsets[(frame + i) % 12]; };
+      Arc(dc, x-px(7), y-px(7), x+px(7), y+px(7),
+          x+dx(0), y-dx(3), x+dx(3), y-dx(6));
+      SelectObject(dc, old);
+      DeleteObject(pen);
+    }
     for(auto r:{library,document}){
       box(dc,r,high_contrast?bg:group,border,px(8));
       RECT content=r;content.top+=px(44);
@@ -809,7 +836,11 @@ struct NativeSnippetEditor::State : std::enable_shared_from_this<State> {
         s->draw_action(*reinterpret_cast<DRAWITEMSTRUCT*>(lp));return TRUE;
       }
       if(msg==WM_CTLCOLORSTATIC&&reinterpret_cast<HWND>(lp)==s->message&&!s->high_contrast){
-        auto dc=reinterpret_cast<HDC>(wp);SetTextColor(dc,windows::style::secondary);
+        auto dc = reinterpret_cast<HDC>(wp);
+        auto phase = s->feedback.phase;
+        SetTextColor(dc, phase == Phase::Saved ? RGB(17,108,63) :
+                         phase == Phase::Failed ? RGB(170,32,32) :
+                         phase == Phase::Saving ? windows::style::accent : windows::style::secondary);
         SetBkColor(dc,windows::style::paper);return reinterpret_cast<LRESULT>(GetStockObject(WHITE_BRUSH));
       }
       if((msg==WM_SETTINGCHANGE||msg==WM_THEMECHANGED)&&s->tree)s->theme();
@@ -861,7 +892,7 @@ struct NativeSnippetEditor::State : std::enable_shared_from_this<State> {
             s->history();
             return 0;
           }
-          if (id >= 503 && id <= 515 && id != 504 && id != 505) {
+          if (id == 503 || (id >= 507 && id <= 511) || id == 515) {
             s->perform(id);
             return 0;
           }
@@ -906,7 +937,7 @@ struct NativeSnippetEditor::State : std::enable_shared_from_this<State> {
               if (found != s->nodes.end() && !found->second.value.empty())
                 item = found->second;
               auto r = s->model->select(item);
-              s->status(r);
+              s->status(r, SaveFeedback::Event::Selection);
               if (r)
                 s->detail();
               else s->restore_selection();
@@ -991,6 +1022,7 @@ Result<void> NativeSnippetEditor::show_embedded(std::shared_ptr<SnippetEditorSes
     return Error{ErrorCode::Busy, "Unsaved draft retained in existing editor"};
   s->close();
   s->model = std::move(model);
+  s->feedback = {};
   s->embedded=parent!=0;s->copy=std::move(copy);s->pending_command=0;
   auto background=s->model->background_saves();if(!background) return background;
   if (!s->rich)
@@ -1060,7 +1092,7 @@ Result<void> NativeSnippetEditor::show_embedded(std::shared_ptr<SnippetEditorSes
   SetWindowSubclass(s->enabled,windows::style::paint_button,2,2);
   if(parent)control(L"BUTTON",lw(L"Copy"),515,BS_OWNERDRAW);
   s->message = control(L"STATIC",
-                       lw(L"Changes save locally. Undo history resets when you change selected item."),
+                       wide(s->feedback.label()).c_str(),
                        513, SS_NOPREFIX);
   SetWindowSubclass(s->tree, State::edit_proc, 1,
                     reinterpret_cast<DWORD_PTR>(s.get()));

@@ -1,4 +1,5 @@
 #include "../LocaleNative.hpp"
+#include "../SaveFeedback.hpp"
 #include "cliptiq/editor.hpp"
 #include <algorithm>
 #include <gtk/gtk.h>
@@ -21,20 +22,31 @@ struct NativeSnippetEditor::State : std::enable_shared_from_this<State> {
     if (rows)
       g_object_unref(rows);
   }
-  void status(Result<void> r) {
-    gtk_label_set_text(
-        GTK_LABEL(message),
-        r ? ((model->saving()
-                  ? std::string(lc("Saving locally..."))
-                  : lc("Saved locally. ") + model->binding_status()))
-                .c_str()
-          : r.error().message.c_str());
+  SaveFeedback feedback;
+  using Phase = SaveFeedback::Phase;
+  using Event = SaveFeedback::Event;
+  GtkWidget *spinner = nullptr;
+  void render_status() {
+    auto text = feedback.label();
+    if (feedback.phase == Phase::Saved) text += " " + model->binding_status();
+    gtk_label_set_text(GTK_LABEL(message), text.c_str());
+    if (feedback.phase == Phase::Saving) {
+      gtk_widget_show(spinner);
+      gtk_spinner_start(GTK_SPINNER(spinner));
+    } else {
+      gtk_spinner_stop(GTK_SPINNER(spinner));
+      gtk_widget_hide(spinner);
+    }
+  }
+  void status(Result<void> r, Event event = Event::Change) {
+    if (feedback.update(r, *model, event)) render_status();
   }
   void poll() {
     if(!model || !window) return;
     auto result=model->poll_saves();
     if(!result) status(result.error());
-    else if(result.value()) {status({});selected_label();}
+    else if(result.value()) {status({}, Event::Completed);selected_label();}
+    else if (feedback.tick(*model)) render_status();
     history();
   }
   void history() {
@@ -87,7 +99,7 @@ struct NativeSnippetEditor::State : std::enable_shared_from_this<State> {
     if (!discard)
       return false;
     auto loaded = model->reload();
-    status(loaded);
+    status(loaded, Event::Selection);
     if (loaded)
       rebuild();
     return bool(loaded);
@@ -211,9 +223,10 @@ struct NativeSnippetEditor::State : std::enable_shared_from_this<State> {
     gtk_dialog_set_default_response(GTK_DIALOG(dialog), GTK_RESPONSE_NO);
     bool yes = gtk_dialog_run(GTK_DIALOG(dialog)) == GTK_RESPONSE_YES;
     gtk_widget_destroy(dialog);
+    if (!yes) return;
     auto r = model->erase_selected(yes);
     status(r);
-    if (r && yes)
+    if (r)
       rebuild();
   }
   void undo_action(bool forward) {
@@ -329,6 +342,7 @@ NativeSnippetEditor::show(std::shared_ptr<SnippetEditorSession> model) {
     s->rows = nullptr;
   }
   s->model = std::move(model);
+  s->feedback = {};
   auto background=s->model->background_saves();if(!background) return background;
   s->window = gtk_window_new(GTK_WINDOW_TOPLEVEL);
   gtk_window_set_title(GTK_WINDOW(s->window), lc("Cliptiq Snippets"));
@@ -368,7 +382,7 @@ NativeSnippetEditor::show(std::shared_ptr<SnippetEditorSession> model) {
         auto s = static_cast<State *>(p);
         auto keep = s->shared_from_this();
         auto r = s->model->reload();
-        s->status(r);
+        s->status(r, SaveFeedback::Event::Selection);
         if (r)
           s->rebuild();
       });
@@ -421,12 +435,16 @@ NativeSnippetEditor::show(std::shared_ptr<SnippetEditorSession> model) {
   gtk_text_view_set_wrap_mode(GTK_TEXT_VIEW(s->body), GTK_WRAP_WORD_CHAR);
   gtk_container_add(GTK_CONTAINER(scroll), s->body);
   gtk_box_pack_start(GTK_BOX(right), scroll, TRUE, TRUE, 0);
-  s->message = gtk_label_new("Changes save locally. Undo history resets when "
-                             "you change the selected item.");
+  auto footer = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
+  s->spinner = gtk_spinner_new();
+  gtk_widget_set_no_show_all(s->spinner, TRUE);
+  gtk_box_pack_start(GTK_BOX(footer), s->spinner, FALSE, FALSE, 0);
+  s->message = gtk_label_new(s->feedback.label().c_str());
   gtk_widget_set_name(s->message, "editor-status");
   gtk_label_set_line_wrap(GTK_LABEL(s->message), TRUE);
   gtk_label_set_xalign(GTK_LABEL(s->message), 0);
-  gtk_box_pack_end(GTK_BOX(root), s->message, FALSE, FALSE, 0);
+  gtk_box_pack_start(GTK_BOX(footer), s->message, TRUE, TRUE, 0);
+  gtk_box_pack_end(GTK_BOX(root), footer, FALSE, FALSE, 0);
   g_signal_connect(gtk_tree_view_get_selection(GTK_TREE_VIEW(s->tree)),
                    "changed", G_CALLBACK(+[](GtkTreeSelection *, gpointer p) {
                      auto s = static_cast<State *>(p);
@@ -435,7 +453,7 @@ NativeSnippetEditor::show(std::shared_ptr<SnippetEditorSession> model) {
                        return;
 
                      auto r = s->model->select(s->selected_row());
-                     s->status(r);
+                     s->status(r, SaveFeedback::Event::Selection);
                      if (r)
                        s->detail();
                      else

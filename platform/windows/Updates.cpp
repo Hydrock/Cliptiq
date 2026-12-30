@@ -163,6 +163,7 @@ std::wstring windows_update::release_notes(const std::string& tag,const std::str
   if(tag!="windows-v"+installed && tag!="v"+installed)return {};
   // Keep the recent Windows changes inside the signed executable for offline use.
   static const struct {const char* version;const wchar_t* description;} entries[]={
+    {"0.1.13",L"The snippet editor now shows a spinner while saving and a checkmark after your latest changes are saved."},
     {"0.1.12",L"Menu labels are now darker and bolder. Icons and the blue highlight have more contrast in the main window and settings."},
     {"0.1.11",L"Choose Classic, Drops or Bells in Settings under Sounds. Preview both copy and paste sounds before saving."},
     {"0.1.10",L"Updates no longer interrupt your work. Cliptiq minimizes when you start an update and shows what changed after installation."},

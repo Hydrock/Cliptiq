@@ -1,5 +1,6 @@
 #include "DesktopStyle.hpp"
 #include "../LocaleNative.hpp"
+#include "../SaveFeedback.hpp"
 #include "cliptiq/editor.hpp"
 #import <AppKit/AppKit.h>
 #include <algorithm>
@@ -335,18 +336,28 @@ struct NativeSnippetEditor::State : std::enable_shared_from_this<State> {
     }
     if(embedded)[panel removeFromSuperview];else [window close];
   }
-  void status(Result<void> r) {
-    message.stringValue =
-        r ? str((model->saving()
-                     ? std::string(lc("Saving locally..."))
-                     : lc("Saved locally.")))
-          : str(r.error().message);
+  SaveFeedback feedback;
+  using Phase = SaveFeedback::Phase;
+  using Event = SaveFeedback::Event;
+  NSProgressIndicator *spinner = nil;
+  void render_status() {
+    spinner.hidden = feedback.phase != Phase::Saving;
+    if (!spinner.hidden) [spinner startAnimation:nil];
+    else [spinner stopAnimation:nil];
+    message.stringValue = str(feedback.label());
+    message.textColor = feedback.phase == Phase::Saved ? NSColor.labelColor :
+                        feedback.phase == Phase::Failed ? NSColor.systemRedColor : desktop::secondary();
+    message.superview.needsLayout = YES;
+  }
+  void status(Result<void> r, Event event = Event::Change) {
+    if (feedback.update(r, *model, event)) render_status();
   }
   void poll() {
     if(!model || !window) return;
     auto result=model->poll_saves();
     if(!result) { pending_command = 0; status(result.error()); }
-    else if(result.value()) {status({});selected_label();}
+    else if(result.value()) {status({}, Event::Completed);selected_label();}
+    else if (feedback.tick(*model)) render_status();
     history();
     if (pending_command && !model->saving()) {
       auto command = pending_command;
@@ -391,7 +402,7 @@ struct NativeSnippetEditor::State : std::enable_shared_from_this<State> {
     if ([alert runModal] != NSAlertSecondButtonReturn)
       return false;
     auto loaded = model->reload();
-    status(loaded);
+    status(loaded, Event::Selection);
     if (loaded)
       rebuild();
     return bool(loaded);
@@ -539,8 +550,9 @@ struct NativeSnippetEditor::State : std::enable_shared_from_this<State> {
       [alert addButtonWithTitle:loc(@"Cancel")];
       [alert addButtonWithTitle:loc(@"Delete")];
       bool confirmed = [alert runModal] == NSAlertSecondButtonReturn;
+      if (!confirmed) return;
       r = model->erase_selected(confirmed);
-      if (r && confirmed)
+      if (r)
         rebuild();
     } else if (command == 510 || command == 511) {
       r = command == 510 ? model->undo() : model->redo();
@@ -603,6 +615,7 @@ Result<void> NativeSnippetEditor::show_embedded(std::shared_ptr<SnippetEditorSes
   if(s->embedded)[s->panel removeFromSuperview];else [s->window close];
   s->window=nil;s->panel=nil;
   s->model = std::move(model);
+  s->feedback = {};
   auto background=s->model->background_saves();if(!background) return background;
   s->embedded=bool(parent);s->copy=std::move(copy);s->pending_command=0;
   if(parent)s->window=container.window;
@@ -714,7 +727,14 @@ Result<void> NativeSnippetEditor::show_embedded(std::shared_ptr<SnippetEditorSes
   scroll.documentView = s->body;
   s->body.textContainerInset = NSMakeSize(8,10);
   s->body.backgroundColor = desktop::group();
-  auto message = [NSTextField wrappingLabelWithString:loc(@"Changes save locally. Undo history resets when you change the selected item.")];
+  auto spinner = [NSProgressIndicator new];
+  s->spinner = spinner;
+  spinner.style = NSProgressIndicatorStyleSpinning;
+  spinner.controlSize = NSControlSizeSmall;
+  spinner.displayedWhenStopped = NO;
+  spinner.hidden = YES;
+  [right addSubview:spinner];
+  auto message = [NSTextField wrappingLabelWithString:str(s->feedback.label())];
   s->message = message;
   message.identifier = @"editor-status";
   message.font = [NSFont systemFontOfSize:12];
@@ -740,7 +760,11 @@ Result<void> NativeSnippetEditor::show_embedded(std::shared_ptr<SnippetEditorSes
     heading.frame = NSMakeRect(16, h - 33, labelX - 28, 22);
     frame.frame = NSMakeRect(16, 56, w - 16, h - 100);
     scroll.frame = NSInsetRect(frame.frame, 5, 5);
-    message.frame = NSMakeRect(16, 2, w - (copy ? 156 : 16), 48);
+    spinner.frame = NSMakeRect(16, 18, 16, 16);
+    CGFloat inset = spinner.hidden ? 0 : 22;
+    CGFloat available = w - (copy ? 156 : 16) - inset;
+    CGFloat height = MIN(48, ceil([message.cell cellSizeForBounds:NSMakeRect(0, 0, available, 48)].height));
+    message.frame = NSMakeRect(16 + inset, 26 - height / 2, available, height);
     copy.frame = NSMakeRect(w - 132, 10, 132, 34);
   };
   std::weak_ptr<State> weak = s;
@@ -763,7 +787,7 @@ Result<void> NativeSnippetEditor::show_embedded(std::shared_ptr<SnippetEditorSes
                                       : SnippetItemKind::Snippet,
                              utf8(n.itemID)};
       auto r = s->model->select(item);
-      s->status(r);
+      s->status(r, SaveFeedback::Event::Selection);
       if (r)
         s->detail();
       else

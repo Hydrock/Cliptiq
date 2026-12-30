@@ -113,6 +113,8 @@
   "Are you sure you want to clear your clipboard history?": "Очистить всю историю буфера обмена?",
   "Saved. Unavailable functions remain disabled.": "Сохранено. Недоступные функции остаются выключенными.",
   "Saved. Unsupported functions remain disabled.": "Сохранено. Неподдерживаемые функции остаются выключенными.",
+  "Changes not saved.": "Изменения не сохранены.",
+  "The snippet editor now shows a spinner while saving and a checkmark after your latest changes are saved.": "Внизу редактора сниппетов теперь виден индикатор сохранения. После записи последних изменений появляется галочка.",
   "Saving locally...": "Сохранение…",
   "Saved locally. ": "Сохранено локально. ",
   "Importing XML...": "Импорт XML…",

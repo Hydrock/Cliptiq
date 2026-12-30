@@ -1,3 +1,4 @@
+#include "../../platform/SaveFeedback.hpp"
 #include "cliptiq/editor.hpp"
 #include "sqlite3.h"
 #include <chrono>
@@ -27,6 +28,27 @@ int main() {
       std::cerr << "FAIL " << n << ": " << e.what() << '\n';
     }
   };
+  test("save_feedback_coalesces_edits_and_resets_on_selection", [] {
+    auto db = take(open_store(":memory:"));
+    SnippetEditorSession e(db);
+    CHECK(e.reload());
+    take(e.add_folder());
+    take(e.add_snippet());
+    SaveFeedback feedback;
+    using Phase = SaveFeedback::Phase;
+    using Event = SaveFeedback::Event;
+    using namespace std::chrono_literals;
+    auto start = SaveFeedback::Clock::now();
+    CHECK(feedback.update({}, e, Event::Change, start));
+    CHECK(feedback.phase == Phase::Saving);
+    CHECK(!feedback.update(e.edit_content("new text"), e, Event::Change, start + 300ms));
+    CHECK(!feedback.tick(e, start + 500ms));
+    CHECK(feedback.tick(e, start + 800ms));
+    CHECK(feedback.phase == Phase::Saved);
+    CHECK(feedback.update(e.select(std::nullopt), e, Event::Selection));
+    CHECK(feedback.phase == Phase::Idle);
+    CHECK(!feedback.tick(e, start + 2s));
+  });
   test("autosave_undo_redo_resets_at_selection_boundary", [] {
     auto db = take(open_store(":memory:"));
     SnippetEditorSession e(db);
@@ -249,14 +271,23 @@ int main() {
       CHECK(sqlite3_exec(peer.connection(),"BEGIN IMMEDIATE",nullptr,nullptr,nullptr)==SQLITE_OK);
       auto start=std::chrono::steady_clock::now();CHECK(e.queue_content("first"));CHECK(e.queue_content("latest"));
       CHECK(std::chrono::steady_clock::now()-start<std::chrono::milliseconds(150));
+      SaveFeedback feedback;
+      feedback.update({}, e, SaveFeedback::Event::Change);
+      CHECK(!feedback.tick(e, start + std::chrono::seconds(2)));
+      CHECK(feedback.phase == SaveFeedback::Phase::Saving);
       CHECK(e.has_unsaved() && e.saving());CHECK(!e.select(std::nullopt));CHECK(!e.reload());
       CHECK(sqlite3_exec(peer.connection(),"ROLLBACK",nullptr,nullptr,nullptr)==SQLITE_OK);
       for(unsigned i=0;i<300 && e.saving();++i) {CHECK(e.poll_saves());std::this_thread::sleep_for(std::chrono::milliseconds(5));}
       CHECK(!e.saving() && !e.has_unsaved());CHECK(e.content()=="latest");CHECK(take(get_snippet(db,id)).content=="latest");
       CHECK(e.can_undo());
       auto external=take(get_snippet(peer,id));external.content="peer";CHECK(save_snippet(peer,external));
+      CHECK(feedback.tick(e, start + std::chrono::seconds(3)));
+      CHECK(feedback.phase == SaveFeedback::Phase::Saved);
       CHECK(e.queue_content("stale visible draft"));bool conflict=false;
-      for(unsigned i=0;i<300 && e.saving();++i) {auto r=e.poll_saves();if(!r) {CHECK(r.error().code==ErrorCode::Busy);conflict=true;}std::this_thread::sleep_for(std::chrono::milliseconds(5));}
+      feedback.update({}, e, SaveFeedback::Event::Change);
+      for(unsigned i=0;i<300 && e.saving();++i) {auto r=e.poll_saves();if(!r) {CHECK(r.error().code==ErrorCode::Busy);feedback.update(r.error(), e, SaveFeedback::Event::Completed);conflict=true;}std::this_thread::sleep_for(std::chrono::milliseconds(5));}
+      CHECK(!feedback.tick(e, start + std::chrono::seconds(5)));
+      CHECK(feedback.phase == SaveFeedback::Phase::Failed);
       CHECK(conflict && e.has_unsaved());CHECK(take(get_snippet(db,id)).content=="peer");CHECK(e.reload());
     }
     std::filesystem::remove(path);

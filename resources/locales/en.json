@@ -146,6 +146,8 @@
   "Saved locally. ": "Saved locally. ",
   "Saved. Unavailable functions remain disabled.": "Saved. Unavailable functions remain disabled.",
   "Saved. Unsupported functions remain disabled.": "Saved. Unsupported functions remain disabled.",
+  "Changes not saved.": "Changes not saved.",
+  "The snippet editor now shows a spinner while saving and a checkmark after your latest changes are saved.": "The snippet editor now shows a spinner while saving and a checkmark after your latest changes are saved.",
   "Saving locally...": "Saving locally...",
   "Screenshot directory (absolute path)": "Screenshot directory (absolute path)",
   "Screenshot directory monitor lost events; disable and enable observation to restart": "Screenshot directory monitor lost events; disable and enable observation to restart",

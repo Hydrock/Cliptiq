@@ -78,8 +78,23 @@ int main(){try{
  };
  checkLayout(880,580);checkLayout(1040,680);
  wchar_t initialText[32]{};GetWindowTextW(body,initialText,32);check(std::wstring(initialText)==L"Before","initial snippets loaded from database");
- SetWindowTextW(body,L"Newest unsaved text");SendMessageW(panel,WM_COMMAND,MAKEWPARAM(515,BN_CLICKED),0);
+ auto footer=[](HWND window){
+  wchar_t text[512]{};
+  GetDlgItemTextW(window,513,text,512);
+  return std::wstring(text);
+ };
+ auto waitSaved=[&](NativeSnippetEditor& view,HWND window){
+  for(int i=0;i<200 && footer(window).find(L"\u2713")!=0;++i){
+   view.process_events();
+   std::this_thread::sleep_for(std::chrono::milliseconds(10));
+  }
+  check(footer(window).find(L"\u2713")==0,"missing save confirmation");
+ };
+ SetWindowTextW(body,L"Newest unsaved text");
+ check(footer(panel)==L"Saving locally..." || footer(panel)==L"Сохранение…","saving shown while editing");
+ SendMessageW(panel,WM_COMMAND,MAKEWPARAM(515,BN_CLICKED),0);
  for(int i=0;i<150&&!copies;++i){ui.process_events(0);editor.process_events();std::this_thread::sleep_for(std::chrono::milliseconds(10));}
+ waitSaved(editor,panel);
  check(copies==1&&copied=="Newest unsaved text","copy must wait for current draft to persist");
  SendMessageW(root,WM_COMMAND,MAKEWPARAM(7101,BN_CLICKED),0);check(!IsWindowVisible(panel),"history hides editor");
  check(IsWindowVisible(GetDlgItem(root,7110)),"history list visible");
@@ -113,6 +128,12 @@ int main(){try{
   TreeView_SelectItem(tree,TreeView_GetChild(tree,TreeView_GetRoot(tree)));
   check(IsWindowVisible(field)&&IsWindowEnabled(field),"select snippet to edit");
   check(standalone->content()=="Newest unsaved text","standalone reads saved content");
+  check(footer(win).find(L"\u2713")==std::wstring::npos,"selection is not a save");
+  SendMessageW(win,WM_COMMAND,MAKEWPARAM(508,BN_CLICKED),0);
+  check(standalone->snippets().size()==2,"create snippet");
+  check(footer(win)==L"Saving locally..." || footer(win)==L"Сохранение…","creation progress");
+  waitSaved(separate,win);
+  TreeView_EndEditLabelNow(tree,TRUE);
   check(bool(separate.request_close()),"close standalone editor");
  }
  std::cout<<"PASS unified child editor, autosave copy, disabled snippet and page reuse\n";return 0;
