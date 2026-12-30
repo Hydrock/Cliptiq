@@ -4,8 +4,9 @@
 
 namespace cliptiq::windows::style {
 constexpr COLORREF shell = RGB(250,250,250), group = RGB(248,248,248),
-    line = RGB(229,229,229), ink = RGB(23,23,23), secondary = RGB(85,85,85),
-    accent = RGB(72,93,221), paper = RGB(255,255,255);
+    line = RGB(229,229,229), ink = RGB(23,23,23), secondary = RGB(63,63,63),
+    icon_ink = RGB(36,36,36), disabled_ink = RGB(108,108,108),
+    accent = RGB(48,70,187), paper = RGB(255,255,255);
 
 inline int scale(HWND w, int n) {
   auto dpi = GetDpiForWindow(w);
@@ -65,7 +66,7 @@ inline LRESULT CALLBACK paint_button(HWND w, UINT msg, WPARAM wp, LPARAM lp,
       GetWindowTextW(w,label,128);
       RECT bounds=r;
       bounds.right-=px(36);
-      draw(dc,reinterpret_cast<HFONT>(SendMessageW(w,WM_GETFONT,0,0)),enabled?ink:secondary,bounds,label);
+      draw(dc,reinterpret_cast<HFONT>(SendMessageW(w,WM_GETFONT,0,0)),enabled?ink:disabled_ink,bounds,label);
     }
     if (focus) DrawFocusRect(dc,&r);
   } else {
@@ -75,7 +76,7 @@ inline LRESULT CALLBACK paint_button(HWND w, UINT msg, WPARAM wp, LPARAM lp,
     GetWindowTextW(w,title,256);
     auto old=SelectObject(dc,reinterpret_cast<HFONT>(SendMessageW(w,WM_GETFONT,0,0)));
     SetBkMode(dc,TRANSPARENT);
-    SetTextColor(dc,enabled ? ink : secondary);
+    SetTextColor(dc,enabled ? ink : disabled_ink);
     DrawTextW(dc,title,-1,&r,DT_SINGLELINE|DT_CENTER|DT_VCENTER|DT_END_ELLIPSIS);
     SelectObject(dc,old);
   }

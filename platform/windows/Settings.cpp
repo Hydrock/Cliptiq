@@ -62,7 +62,7 @@ LRESULT CALLBACK paint_choice(HWND w, UINT msg, WPARAM wp, LPARAM lp,
   auto font=reinterpret_cast<HFONT>(SendMessageW(w,WM_GETFONT,0,0));
   auto previous=SelectObject(dc,font);
   SetBkMode(dc,TRANSPARENT);
-  SetTextColor(dc,IsWindowEnabled(w) ? ink : secondary);
+  SetTextColor(dc,IsWindowEnabled(w) ? ink : disabled_ink);
   DrawTextW(dc,value.c_str(),-1,&r,DT_SINGLELINE|DT_RIGHT|DT_VCENTER|DT_NOPREFIX|DT_END_ELLIPSIS);
   SelectObject(dc,previous);
   if (msg==WM_PAINT) EndPaint(w,&ps);
@@ -98,7 +98,7 @@ struct NativeSettings::State : std::enable_shared_from_this<State> {
   std::function<void(void*)> advanced;
   std::function<void()> update_check;
   std::function<void()> snippet_security;
-  HFONT font = nullptr, help_font = nullptr;
+  HFONT font = nullptr, nav_font = nullptr, help_font = nullptr;
   HFONT heading = nullptr, symbols = nullptr;
   RECT panel{};
   int footer = 0;
@@ -130,9 +130,9 @@ struct NativeSettings::State : std::enable_shared_from_this<State> {
     if (d.itemState & ODS_FOCUS) DrawFocusRect(d.hDC,&r);
     r.left += px(8);
     wchar_t glyph[]{icons[d.itemID],0};
-    draw(d.hDC,symbols,selected ? accent : secondary,r,glyph);
+    draw(d.hDC,symbols,selected ? accent : icon_ink,r,glyph);
     r.left += px(24);
-    draw(d.hDC,font,selected ? ink : secondary,r,titles[d.itemID].c_str());
+    draw(d.hDC,nav_font,ink,r,titles[d.itemID].c_str());
   }
   std::function<void(bool, unsigned, unsigned)> preview;
   HWND preview_copy = nullptr, preview_paste = nullptr;
@@ -204,7 +204,7 @@ struct NativeSettings::State : std::enable_shared_from_this<State> {
         RECT label{};
         GetWindowRect(row.label,&label);
         MapWindowPoints(nullptr,window,reinterpret_cast<POINT*>(&label),2);
-        draw(dc,state->symbols,RGB(115,115,115),
+        draw(dc,state->symbols,IsWindowEnabled(row.control) ? icon_ink : disabled_ink,
              {px(32),label.top,px(56),label.top+px(18)},glyph);
       }
     }
@@ -314,7 +314,7 @@ struct NativeSettings::State : std::enable_shared_from_this<State> {
           auto bg = GetPropW(child,L"Cliptiq.Row") ? group : paper;
           SetBkColor(dc,bg);
           SetDCBrushColor(dc,bg);
-          SetTextColor(dc,GetPropW(child,L"Cliptiq.Help") || !IsWindowEnabled(child) ? secondary : ink);
+          SetTextColor(dc,!IsWindowEnabled(child) ? disabled_ink : GetPropW(child,L"Cliptiq.Help") ? secondary : ink);
           return reinterpret_cast<LRESULT>(GetStockObject(DC_BRUSH));
         }
         if (msg == WM_COMMAND && HIWORD(wp)==BN_CLICKED && LOWORD(wp) == 304) {
@@ -435,6 +435,7 @@ struct NativeSettings::State : std::enable_shared_from_this<State> {
     if (window)
       DestroyWindow(window);
     if (font) DeleteObject(font);
+    if (nav_font) DeleteObject(nav_font);
     if (help_font) DeleteObject(help_font);
     if (heading) DeleteObject(heading);
     if (symbols) DeleteObject(symbols);
@@ -639,9 +640,10 @@ NativeSettings::show(Settings settings, const Capabilities &caps,
                      OUT_DEFAULT_PRECIS,CLIP_DEFAULT_PRECIS,CLEARTYPE_QUALITY,DEFAULT_PITCH,family);
   };
   make_font(s->font,13,FW_NORMAL,L"Segoe UI");
+  make_font(s->nav_font,13,FW_SEMIBOLD,L"Segoe UI");
   make_font(s->help_font,12,FW_NORMAL,L"Segoe UI");
   make_font(s->heading,18,FW_SEMIBOLD,L"Segoe UI");
-  make_font(s->symbols,15,FW_NORMAL,L"Segoe MDL2 Assets");
+  make_font(s->symbols,16,FW_NORMAL,L"Segoe MDL2 Assets");
   auto font = s->font;
   SendMessageW(s->navigation,WM_SETFONT,reinterpret_cast<WPARAM>(font),TRUE);
   SendMessageW(s->navigation,LB_SETITEMHEIGHT,0,scale(s->window,34));

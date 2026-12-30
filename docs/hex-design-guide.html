@@ -5,8 +5,8 @@
 :root {
   --shell:#fafafa; --panel:#ffffff; --group:#f8f8f8;
   --line:#e5e5e5; --frame:#dcdcdc; --selected:#e7e7e7;
-  --ink:#171717; --secondary:#555555; --icon:#737373;
-  --accent:#485ddd; --ready:#16834a;
+  --ink:#171717; --secondary:#3f3f3f; --icon:#242424;
+  --accent:#3046bb; --ready:#16834a;
   --rail:200px; --header:56px; --inset:16px; --gap:24px;
   --row:44px; --detail:60px; --radius:8px; --small:5px;
   --font:system-ui,-apple-system,"Segoe UI","Noto Sans",sans-serif;
@@ -29,9 +29,10 @@ button:focus-visible,summary:focus-visible{outline:2px solid var(--accent);outli
 .mark{color:white;background:#181818;border-radius:4px;text-align:center;width:16px;line-height:16px}
 .layout{display:grid;grid-template-columns:var(--rail) 1fr}aside{display:flex;flex-direction:column;padding:12px 8px 0;gap:2px}
 .side,.search{height:32px;border-radius:var(--small);padding:0 8px;gap:8px;color:var(--secondary)}
+.side{color:var(--ink);font-weight:600}
 .side:hover,.tabs button:hover,.pick button:hover,.trigger:hover{background:#ededed}
 .side[aria-pressed=true]{background:var(--selected);color:var(--ink)}.side[aria-pressed=true] svg{color:var(--accent)}
-svg{width:16px;height:16px;flex:none;color:var(--icon);stroke:currentColor;stroke-width:1.4;fill:none;stroke-linecap:round;stroke-linejoin:round}
+svg{width:16px;height:16px;flex:none;color:var(--icon);stroke:currentColor;stroke-width:1.8;fill:none;stroke-linecap:round;stroke-linejoin:round}
 .end{margin-left:auto}.search,.btn,.tabs button[aria-pressed=true],kbd{background:white;box-shadow:0 1px 2px #0001,inset 0 0 0 1px #0001;border-radius:var(--small)}
 .search{display:flex;align-items:center;margin-bottom:8px;font-size:12px}
 .panel{background:white;border:1px solid var(--frame);border-radius:var(--radius);min-width:0}
@@ -70,7 +71,7 @@ pre{white-space:pre-wrap;background:var(--group);padding:16px;border-radius:8px}
 @media(max-width:740px){body{padding:22px 12px}header{flex-wrap:wrap}.grid,.layout{grid-template-columns:1fr}aside{flex-direction:row;flex-wrap:wrap;padding:0 6px 8px}.window{padding:0 5px 5px}.search,aside small{display:none}.row{padding:8px;gap:7px}.bar{gap:8px}.tabs button{padding:3px 6px}.content{padding:10px 8px}.row .end{flex-shrink:0}td,th{padding:7px 3px}table{font-size:12px}}
 @media print{body{padding:0}section,figure,article,tr{break-inside:avoid}*{print-color-adjust:exact}nav{display:none}}
 </style>
-<header><b>CLIPTIQ / 0.1.11</b><nav><a href="#platforms">Платформы</a><a href="#screens">Экраны</a><a href="#layout">Сетка</a><a href="#color">Цвет</a><a href="#type">Текст</a><a href="#kit">Компоненты</a><a href="#rules">Сборка</a></nav></header>
+<header><b>CLIPTIQ / 0.1.12</b><nav><a href="#platforms">Платформы</a><a href="#screens">Экраны</a><a href="#layout">Сетка</a><a href="#color">Цвет</a><a href="#type">Текст</a><a href="#kit">Компоненты</a><a href="#rules">Сборка</a></nav></header>
 <h1>Интерфейс Cliptiq</h1>
 <p>Один набор правил для macOS, Windows и Linux. Геометрия и цвета опираются на светлую тему Hex. Примеры ниже показывают, как применять их к истории, настройкам и редактору сниппетов Cliptiq.</p>
 <section id="platforms"><h2>Платформы</h2>
@@ -84,7 +85,7 @@ pre{white-space:pre-wrap;background:var(--group);padding:16px;border-radius:8px}
 <button class="side" data-view="snippets" aria-pressed="false"><i data-i="frame"></i>Сниппеты</button>
 <a class="side" href="#settings-example"><i data-i="sliders"></i>Настройки</a>
 <div class="side quit"><i data-i="quit"></i>Выйти из Cliptiq</div>
-<span class="version">v0.1.11</span></aside>
+<span class="version">v0.1.12</span></aside>
 <div class="panel" style="min-height:290px">
 <div id="history"><div class="bar"><strong>История буфера</strong><small class="end">2 записи</small></div>
 <div class="content grid"><div><div class="row"><i data-i="search"></i>Поиск <kbd class="end" id="find-key">⌘F</kbd></div>
@@ -114,7 +115,7 @@ pre{white-space:pre-wrap;background:var(--group);padding:16px;border-radius:8px}
 <div id="excluded-demo" hidden><div class="bar"><strong>Исключения</strong></div><div class="content"><div class="group"><div class="row">Исключённые приложения<span class="end">Нет</span></div></div></div></div>
 <div id="keys-demo" hidden><div class="bar"><strong>Клавиши</strong></div><div class="content"><div class="group"><div class="row">История буфера<span class="end">Ctrl + Shift + V</span></div></div></div></div>
 <div id="more-demo" hidden><div class="bar"><strong>Ещё</strong></div><div class="content"><div class="group"><div class="row">Вставка без оформления<span class="end">Shift</span></div></div></div></div>
-<div id="about-demo" hidden><div class="bar"><strong>О программе</strong></div><div class="content"><div class="group"><div class="row">Cliptiq<span class="end">v0.1.11</span></div></div></div></div>
+<div id="about-demo" hidden><div class="bar"><strong>О программе</strong></div><div class="content"><div class="group"><div class="row">Cliptiq<span class="end">v0.1.12</span></div></div></div></div>
 <div id="sounds-demo" hidden><div class="bar"><strong>Звуки</strong></div><div class="content"><div class="group"><div class="row">Пара звуков<span class="end">Классика</span></div><div class="row">Громкость<span class="end">25 %</span></div></div></div></div>
 <div id="network-demo" hidden><div class="bar"><strong>Сеть</strong></div><div class="content"><div class="group"><div class="row">Синхронизация по локальной сети<span class="end">Отключена</span></div></div></div></div>
 <div id="security-demo" hidden><div class="bar"><strong>Безопасность</strong></div><div class="content"><div class="group"><div class="row">Шифрование сниппетов<span class="end">Отключено</span></div></div></div></div>
@@ -198,7 +199,7 @@ pre{white-space:pre-wrap;background:var(--group);padding:16px;border-radius:8px}
 </tbody></table></section>
 <section id="kit"><h2><span class="num">04</span>Компоненты и состояния</h2>
 <div class="grid">
-<article><div class="example demo"><i data-i="sliders"></i><i data-i="key"></i><i data-i="mic"></i><i data-i="frame"></i><i data-i="labs"></i></div><h3>Контурные иконки</h3><p>Поле 16 × 16, тонкая линия около 1–1,5 px. В двухстрочной записи центр иконки совпадает с первой строкой. Значение справа центрируется по всей высоте.</p></article>
+<article><div class="example demo"><i data-i="sliders"></i><i data-i="key"></i><i data-i="mic"></i><i data-i="frame"></i><i data-i="labs"></i></div><h3>Контурные иконки</h3><p>Поле 16 × 16, линия около 1,8 px. В двухстрочной записи центр иконки совпадает с первой строкой. Значение справа центрируется по всей высоте.</p></article>
 <article><div class="example demo">Выкл.<button class="switch" role="switch" aria-label="Пример 1" aria-checked="false"></button> Вкл.<button class="switch" role="switch" aria-label="Пример 2" aria-checked="true"></button></div><h3>Мгновенный выбор</h3><p>У переключателя 24 × 16 почти прямоугольный белый бегунок 12 × 12. Положение и фон меняются вместе. Для удобства расширьте область нажатия до 32 × 32.</p></article>
 <article><div class="example demo">Язык <span class="end">Русский ﹀</span></div><h3>Список или переход</h3><p>Стрелка вниз открывает варианты на месте. В General меню шириной около 160 привязано к правому краю, пункты высотой 30, у выбранного стоит галочка. Шеврон вправо обозначает следующий уровень.</p></article>
 <article><div class="example demo">Управление<span class="end">Открыть файл</span><span class="btn">Копировать</span></div><h3>Действия</h3><p>В Output рядом стоят текстовая и белая рельефная кнопки. Дайте основной кнопке 26–30 по высоте, радиус 5 и тонкую нижнюю тень. Назовите действие глаголом.</p></article>

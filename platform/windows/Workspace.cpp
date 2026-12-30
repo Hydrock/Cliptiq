@@ -303,7 +303,7 @@ bool Workspace::message(UINT msg,WPARAM wp,LPARAM lp,LRESULT& result){
     auto kind=rows_[visible_[index]].item.kind;
     auto glyph=kind==CanonicalKind::Image?L"\uEB9F":kind==CanonicalKind::Url?L"\uE71B":
                kind==CanonicalKind::Files?L"\uE8B7":L"\uE8A5";
-    draw(dc,icons_,selected?accent:secondary,{r.left+px(12),r.top+px(9),r.left+px(38),r.top+px(30)},glyph);
+    draw(dc,icons_,selected?accent:icon_ink,{r.left+px(12),r.top+px(9),r.left+px(38),r.top+px(30)},glyph);
     draw(dc,font_,ink,{r.left+px(40),r.top+px(8),r.right-px(12),r.top+px(30)},text.title.c_str());
     draw(dc,small_font_,secondary,{r.left+px(40),r.top+px(30),r.right-px(12),r.bottom-px(7)},text.metadata.c_str());
     if((state&LVIS_FOCUSED)&&GetFocus()==list_){RECT focus=r;InflateRect(&focus,-2,-2);DrawFocusRect(d->nmcd.hdc,&focus);}
@@ -379,7 +379,7 @@ void Workspace::paint(HDC dc){
  box(dc,detail_,bg,high_contrast_?border:line,px(8));
  box(dc,search_,bg,GetFocus()==filter_&&!high_contrast_?accent:border,px(6));
  auto label=search_;label.left+=px(10);
- draw(dc,icons_,muted,label,L"\uE721");
+ draw(dc,icons_,high_contrast_?border:icon_ink,label,L"\uE721");
  label.left=label.right-px(52);
  draw(dc,small_font_,muted,label,L"Ctrl+F");
 }
@@ -394,14 +394,14 @@ void Workspace::button(const DRAWITEMSTRUCT& d){
  const bool update=d.hwndItem==update_;
  const auto bg=high_contrast_?GetSysColor(COLOR_WINDOW):(nav||update)?shell:paper;
  const auto fg=high_contrast_?GetSysColor(disabled?COLOR_GRAYTEXT:active||pressed||update?COLOR_HIGHLIGHTTEXT:COLOR_WINDOWTEXT):
-               disabled?RGB(142,142,142):update?paper:active||d.hwndItem==copy_?ink:secondary;
+               disabled?disabled_ink:update?paper:ink;
  RECT r=d.rcItem;
  fill(dc,r,bg);
  if(high_contrast_){
   if(active||pressed||update)fill(dc,r,GetSysColor(COLOR_HIGHLIGHT));
   else if(!nav)FrameRect(dc,&r,GetSysColorBrush(COLOR_WINDOWTEXT));
  }else if(update){
-  auto color=pressed?RGB(52,70,184):accent;
+  auto color=pressed?RGB(34,50,146):accent;
   box(dc,r,color,color,px(6));
  }else if(pressed||active){
   box(dc,r,RGB(231,231,231),RGB(231,231,231),px(6));
@@ -416,7 +416,7 @@ void Workspace::button(const DRAWITEMSTRUCT& d){
   r.left+=px(10);
   draw(dc,icons_,!high_contrast_&&active?accent:fg,r,icon);
   r.left+=px(26);
-  draw(dc,font_,fg,r,label);
+  draw(dc,bold_font_,fg,r,label);
  }else{
   SetBkMode(dc,TRANSPARENT);SetTextColor(dc,fg);
   SelectObject(dc,update||d.hwndItem==copy_?bold_font_:font_);

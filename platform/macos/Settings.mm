@@ -111,7 +111,7 @@ using namespace cliptiq;
   auto cell=[[NSTableCellView alloc] initWithFrame:NSMakeRect(0,0,column.width,table.rowHeight)];
   auto text=[NSTextField labelWithString:title];
   text.frame=NSMakeRect(8,9,column.width-16,18);
-  text.font=[NSFont systemFontOfSize:13];
+  text.font=[NSFont systemFontOfSize:13 weight:NSFontWeightSemibold];
   text.autoresizingMask=NSViewWidthSizable;
   text.lineBreakMode=NSLineBreakByTruncatingTail;
   cell.textField=text;

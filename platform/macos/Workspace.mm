@@ -194,7 +194,7 @@ Workspace::Workspace(NSWindow *window,const NativeMenuOptions &o,std::function<v
    if(tag<=3||tag==8){
      b.bordered=NO;
      b.alignment=NSTextAlignmentLeft;
-     b.font=[NSFont systemFontOfSize:13];
+     b.font=[NSFont systemFontOfSize:13 weight:NSFontWeightSemibold];
      b.image=navSymbol(icon,false);
    }
    [root addSubview:b];

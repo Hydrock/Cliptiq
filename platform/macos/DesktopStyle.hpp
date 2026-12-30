@@ -27,13 +27,13 @@ inline NSColor *accent() {
       NSAppearanceNameAccessibilityHighContrastAqua, NSAppearanceNameAccessibilityHighContrastDarkAqua
     ]];
     return [match isEqual:NSAppearanceNameAqua]
-      ? [NSColor colorWithSRGBRed:72./255 green:93./255 blue:221./255 alpha:1]
+      ? [NSColor colorWithSRGBRed:48./255 green:70./255 blue:187./255 alpha:1]
       : NSColor.controlAccentColor;
   }];
 }
 inline NSColor *panel() { return gray(255, NSColor.textBackgroundColor); }
 inline NSColor *group() { return gray(248, NSColor.controlBackgroundColor); }
-inline NSColor *secondary() { return gray(85, NSColor.secondaryLabelColor); }
+inline NSColor *secondary() { return gray(63, NSColor.secondaryLabelColor); }
 inline NSBox *box(NSColor *fill, CGFloat radius = 0) {
   auto box = [NSBox new];
   box.boxType = NSBoxCustom;
@@ -45,12 +45,12 @@ inline NSBox *box(NSColor *fill, CGFloat radius = 0) {
   return box;
 }
 inline NSImage *symbol(NSString *name) {
-  auto config = [NSImageSymbolConfiguration configurationWithPointSize:16 weight:NSFontWeightRegular];
+  auto config = [NSImageSymbolConfiguration configurationWithPointSize:16 weight:NSFontWeightMedium];
   return [[NSImage imageWithSystemSymbolName:name accessibilityDescription:nil]
           imageWithSymbolConfiguration:config];
 }
 inline NSImage *navSymbol(NSString *name, bool selected) {
-  auto color = selected ? accent() : gray(115, NSColor.secondaryLabelColor);
+  auto color = selected ? accent() : gray(36, NSColor.labelColor);
   auto palette = [NSImageSymbolConfiguration configurationWithPaletteColors:@[color]];
   return [symbol(name) imageWithSymbolConfiguration:palette];
 }

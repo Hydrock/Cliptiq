@@ -523,7 +523,7 @@ struct NativeSnippetEditor::State : std::enable_shared_from_this<State> {
       font=make(13,FW_NORMAL);
       bold=make(13,FW_SEMIBOLD);
       small_font=make(12,FW_NORMAL);
-      symbols=make(15,FW_NORMAL,L"Segoe MDL2 Assets");
+      symbols=make(16,FW_NORMAL,L"Segoe MDL2 Assets");
       for(auto child=GetWindow(window,GW_CHILD);child;child=GetWindow(child,GW_HWNDNEXT))
         SendMessageW(child,WM_SETFONT,reinterpret_cast<WPARAM>(child==message?small_font:font),TRUE);
       for(auto face:old)if(face)DeleteObject(face);
@@ -599,7 +599,7 @@ struct NativeSnippetEditor::State : std::enable_shared_from_this<State> {
       box(dc,{r.left+1,content.top,r.right-1,content.top+1},border,border);
     }
     RECT title=library;title.left+=px(14);title.bottom=title.top+px(44);
-    draw(dc,symbols,muted,title,L"\uE8B7");
+    draw(dc,symbols,high_contrast?fg:icon_ink,title,L"\uE8B7");
     title.left+=px(24);draw(dc,bold,fg,title,lw(L"Folders"));
     if(model->selected()){
       RECT rename=title;rename.left=rename.right-px(34);
@@ -619,7 +619,7 @@ struct NativeSnippetEditor::State : std::enable_shared_from_this<State> {
       int center=(r.top+r.bottom)/2;
       RECT tile{(r.left+r.right)/2-px(22),center-px(46),(r.left+r.right)/2+px(22),center-px(2)};
       box(dc,tile,high_contrast?bg:group,border,px(8));
-      SelectObject(dc,symbols);SetTextColor(dc,muted);SetBkMode(dc,TRANSPARENT);
+      SelectObject(dc,symbols);SetTextColor(dc,high_contrast?fg:icon_ink);SetBkMode(dc,TRANSPARENT);
       DrawTextW(dc,L"\uE8A5",-1,&tile,DT_CENTER|DT_VCENTER|DT_SINGLELINE);
       SelectObject(dc,font);r.top=center+px(10);
       DrawTextW(dc,hint,-1,&r,DT_CENTER|DT_WORDBREAK|DT_NOPREFIX);
@@ -772,7 +772,7 @@ struct NativeSnippetEditor::State : std::enable_shared_from_this<State> {
     bool disabled=d.itemState&ODS_DISABLED,pressed=d.itemState&ODS_SELECTED;
     auto bg=high_contrast?GetSysColor(COLOR_WINDOW):paper;
     auto fg=high_contrast?GetSysColor(disabled?COLOR_GRAYTEXT:COLOR_WINDOWTEXT):
-            disabled?RGB(147,147,147):ink;
+            disabled?disabled_ink:ink;
     auto dc=d.hDC;int saved=SaveDC(dc);
     RECT r=d.rcItem;
     box(dc,r,bg,bg);
@@ -783,7 +783,7 @@ struct NativeSnippetEditor::State : std::enable_shared_from_this<State> {
     auto face=copyAction?bold:font;
     SelectObject(dc,face);SIZE size{};GetTextExtentPoint32W(dc,label,n,&size);
     r.left+=std::max(px(6),(int(r.right-r.left-size.cx)-px(22))/2);
-    draw(dc,symbols,high_contrast||disabled?fg:copyAction?accent:secondary,r,glyph);
+    draw(dc,symbols,high_contrast||disabled?fg:copyAction?accent:icon_ink,r,glyph);
     r.left+=px(22);draw(dc,face,fg,r,label);
     if((d.itemState&ODS_FOCUS)&&!(d.itemState&ODS_NOFOCUSRECT)){
       r=d.rcItem;InflateRect(&r,-3,-3);DrawFocusRect(dc,&r);
